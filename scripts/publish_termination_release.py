@@ -8,8 +8,7 @@ the AWS CLI against the R2 S3 endpoint. Machine-consumed calls force JSON
 output, disable the display pager and prompts, and reject a listing that is
 blank, malformed, or incomplete. List calls pass --no-paginate so this script
 owns continuation tokens and each response stays one service page. This command
-never calls rclone and never writes
-selection pointers such as latest-validated.json or website-release.json.
+never writes selection pointers such as latest-validated.json or website-release.json.
 
 A release without a public manifest is incomplete. A retry must use a new
 release ID. The upload record stores the publisher git revision separately
@@ -83,6 +82,8 @@ def aws_environment():
     env = os.environ.copy()
     env["AWS_ACCESS_KEY_ID"] = access_key
     env["AWS_SECRET_ACCESS_KEY"] = secret_key
+    env.pop("AWS_SESSION_TOKEN", None)
+    env.pop("AWS_SECURITY_TOKEN", None)
     env["AWS_DEFAULT_REGION"] = "auto"
     # AWS_REGION outranks AWS_DEFAULT_REGION. Pin both so an inherited region cannot sign for R2.
     env["AWS_REGION"] = "auto"
@@ -93,8 +94,10 @@ def command_name(args):
     return args[1] if len(args) > 1 else args[0]
 
 
-def aws(*args, capture=False):
+def aws(*args, capture=False, single_attempt=False):
     env, endpoint = aws_environment()
+    if single_attempt:
+        env["AWS_MAX_ATTEMPTS"] = "1"
     # Operator output, pager, prompt, and region preferences must not change results.
     env["AWS_DEFAULT_OUTPUT"] = "json"
     env["AWS_PAGER"] = ""
@@ -109,10 +112,10 @@ def aws(*args, capture=False):
         "--no-cli-auto-prompt",
     ]
     print("Running:", " ".join(command))
-    result = subprocess.run(command, capture_output=capture, text=True, env=env)
+    result = subprocess.run(command, capture_output=True, text=True, env=env)
     if result.returncode != 0:
-        detail = f": {result.stderr.strip()}" if capture and result.stderr else ""
-        raise RuntimeError(f"aws {command_name(args)} failed with exit code {result.returncode}{detail}")
+        # CLI diagnostics can contain signed request details (e.g. inherited debug settings).
+        raise RuntimeError(f"aws {command_name(args)} failed with exit code {result.returncode}")
     return result.stdout if capture else None
 
 

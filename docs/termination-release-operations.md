@@ -77,15 +77,21 @@ Later syncs work normally until `main` changes a workflow file again.
 
 ## Prepare, select and roll back
 
-Publish a new release ID with the AWS CLI transport. It does not call rclone:
+Use AWS CLI v2 for publication and selection (the hosted termination workflow pins 2.40.0).
+Both commands need `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_ENDPOINT`
+(or `R2_ACCOUNT_ID` to derive the endpoint). Supply credentials in the environment,
+not on the command line. They use an explicit R2 endpoint and `--region auto`,
+force JSON output, and disable the CLI pager and prompts.
+
+Publish a new release ID:
 
 ```sh
 python scripts/publish_termination_release.py /path/to/release \
-  --remote r2:scimap-data \
+  --remote s3://scimap-data \
   --record /path/to/upload-record.json
 ```
 
-That command needs `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_ENDPOINT` or `R2_ACCOUNT_ID`. It refuses a destination that already has objects, puts each object with `If-None-Match: *` and `Content-MD5`, uploads every file except the manifest, downloads every object and checks its size and SHA-256, checks public checksums, and uploads the manifest last. Listings force JSON output, disable the CLI pager and input prompts, and pass `--no-paginate` so this command owns continuation tokens. `AWS_DEFAULT_OUTPUT=off` or `text` cannot make an occupied prefix look empty, and each listing response stays one service page. A blank, malformed, or incomplete listing fails before any upload. The upload record stores the publisher git revision separately from the candidate manifest's code provenance. It does not change `latest-validated.json`, `website-release.json`, or `/termination-selection.json`.
+The publisher refuses a destination that already has objects, puts each object with `If-None-Match: *` and `Content-MD5`, uploads every file except the manifest, downloads every object and checks its size and SHA-256, checks public checksums, and uploads the manifest last. Listings pass `--no-paginate` so the publisher owns continuation tokens. `AWS_DEFAULT_OUTPUT=off` or `text` cannot make an occupied prefix look empty, and each listing response stays one service page. A blank, malformed, or incomplete listing fails before any upload. The upload record stores the publisher git revision separately from the candidate manifest's code provenance. It does not change `latest-validated.json`, `website-release.json`, or `/termination-selection.json`.
 
 Use an upload record from `publish_termination_release.py` with status `published`.
 The selector checks the public manifest hash, validation, code cleanliness, supported
@@ -100,10 +106,11 @@ python scripts/select_termination_release.py \
 ```
 
 Inspect the prepared result. Add `--apply --record /new/path/selection-record.json`
-only for the authorized selection. Run from a shell with the existing R2 rclone
-credentials. Each change first archives the previous pointer under
-`terminations/selections/`, writes one pointer and checks both object-store and
-public contents. Keep local records as private operations evidence.
+only for the authorized selection. The selector uses the `scimap-data` bucket by
+default. Each change first archives the previous pointer under
+`terminations/selections/` without overwriting history, writes one pointer and
+checks both object-store and public contents. Keep local records as private
+operations evidence.
 
 Rollback uses the exact same command with the earlier approved release's upload
 record and a new reason/record. It does not rebuild data or overwrite a release.
@@ -111,10 +118,27 @@ Do not change `latest-validated` for a historical replay. Normal daily publicati
 advances latest only after upload verification and rejects a backwards cutoff.
 Neither path automatically selects a release for website production.
 
-If a write times out, the record says `unconfirmed`. Inspect the authenticated
-pointer and its public response before taking another action; do not blindly retry.
-All pointer writers must share the daily workflow's single concurrency group, or
-operators must ensure no run is active before using the local CLI.
+If a pointer write or its readback fails, the record says `unconfirmed` (an abrupt
+kill can leave `write_started`). Pointer writes disable AWS CLI retries. Inspect
+both copies without writing to R2 (set `pointer` to the affected one):
+
+```sh
+pointer=latest-validated
+authenticated_pointer=$(mktemp)
+AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
+  AWS_SESSION_TOKEN= AWS_SECURITY_TOKEN= \
+  aws s3api get-object --bucket scimap-data --key "terminations/$pointer.json" \
+  --endpoint-url "${R2_ENDPOINT:-https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com}" \
+  --region auto --output json --no-cli-pager --no-cli-auto-prompt "$authenticated_pointer"
+curl --fail --silent --show-error \
+  "https://data.scienceimpacts.org/terminations/$pointer.json?verify=$(date +%s)"
+```
+
+Compare the authenticated file and the public response with `selection` in the
+original receipt before taking another action. Do not blindly retry or reuse the
+receipt path. All hosted pointer writers must share the `termination-release-publication`
+concurrency group. Before using the local CLI, ensure no hosted or local writer
+will run concurrently.
 
 ## Territory map coverage
 
