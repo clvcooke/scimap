@@ -2,7 +2,7 @@ name: Release tooling tests
 
 on:
   pull_request:
-    branches: [main, work/s01-2-reproducible-scientific-run]
+    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
