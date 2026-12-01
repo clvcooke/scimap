@@ -5,15 +5,17 @@ Only completed immutable uploads are eligible. Both pointers retain an audit cop
 of their previous contents. A failed/uncertain pointer write is never retried here.
 """
 import argparse
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import hashlib
 import json
 from pathlib import Path
-import subprocess
+import re
+import signal
 import tempfile
 from urllib.request import Request, urlopen
 import uuid
 
+from publish_termination_release import aws, object_listing, raise_interrupt
 from termination_point_policy import POINT_POLICY
 
 PUBLIC_BASE = 'https://data.scienceimpacts.org'
@@ -25,20 +27,38 @@ def fetch(url):
         return response.read()
 
 
-def remote(*args):
-    result = subprocess.run(['rclone', *map(str, args)], capture_output=True, text=True)
-    if result.returncode:
-        raise RuntimeError(f'rclone {args[0]} failed; selection not confirmed')
-    return result.stdout
+def manifest_url(release_id):
+    if not isinstance(release_id, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', release_id):
+        raise ValueError('Invalid release ID')
+    return f'{PUBLIC_BASE}/terminations/releases/{release_id}/manifest.json'
+
+
+def selection_date(value):
+    if not isinstance(value, str) or date.fromisoformat(value).isoformat() != value:
+        raise ValueError('Invalid selection date; expected YYYY-MM-DD')
+    return value
+
+
+def read_pointer(bucket, key):
+    with tempfile.TemporaryDirectory(prefix='scimap-pointer-') as tmp:
+        path = Path(tmp) / 'pointer.json'
+        aws('s3api', 'get-object', '--bucket', bucket, '--key', key, path, capture=True)
+        pointer = json.loads(path.read_bytes())
+    if not isinstance(pointer, dict) or type(pointer.get('schema_version')) is not int or pointer['schema_version'] != 1:
+        raise ValueError('Invalid object-store pointer schema')
+    digest = pointer.get('manifest_sha256')
+    if (not isinstance(digest, str) or not re.fullmatch(r'[a-f0-9]{64}', digest)
+            or pointer.get('manifest_url') != manifest_url(pointer.get('release_id'))):
+        raise ValueError('Invalid object-store pointer')
+    selection_date(pointer.get('as_of'))
+    return pointer
 
 
 def prepare(record):
     if record.get('status') != 'published':
         raise ValueError('Only a completed published upload may be selected')
     release_id = record['release_id']
-    if not release_id or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-' for c in release_id):
-        raise ValueError('Invalid release ID')
-    url = f'{PUBLIC_BASE}/terminations/releases/{release_id}/manifest.json'
+    url = manifest_url(release_id)
     if record.get('public_url') != url.rsplit('/', 1)[0]:
         raise ValueError('Unexpected public release location')
     body = fetch(url)
@@ -60,22 +80,25 @@ def prepare(record):
         if sample.get('matches') is not True or sample.get('sha256') != item['sha256']:
             raise ValueError('Upload record lacks public artifact verification: ' + item['path'])
     return {'schema_version': 1, 'release_id': release_id, 'manifest_url': url,
-            'manifest_sha256': record['manifest_sha256'], 'as_of': manifest['as_of'],
+            'manifest_sha256': record['manifest_sha256'], 'as_of': selection_date(manifest['as_of']),
             'reporting_week': manifest['reporting_week']}
 
 
 def select(args):
     record = json.loads(Path(args.upload_record).read_text())
     selection = prepare(record)
-    target = f'{args.remote.rstrip("/")}/terminations/{args.pointer}.json'
-    if args.pointer == 'website-release' and (not args.approved_by or not args.reason):
+    key = f'terminations/{args.pointer}.json'
+    if args.pointer == 'website-release' and not (args.approved_by and args.approved_by.strip() and args.reason and args.reason.strip()):
         raise ValueError('Website selection/rollback requires --approved-by and --reason recording actual team authorization')
     if args.historical and args.pointer == 'latest-validated':
         raise ValueError('Historical replays cannot update latest-validated')
     # Read via the authenticated object store so CDN cache cannot hide a newer pointer.
-    names = remote('lsf', args.remote.rstrip('/') + '/terminations/', '--max-depth', '1').splitlines()
-    old = json.loads(remote('cat', target)) if args.pointer + '.json' in names else None
-    if args.pointer == 'latest-validated' and old and old['as_of'] > selection['as_of']:
+    page = object_listing(args.bucket, key)
+    keys = [item['Key'] for item in page.get('Contents', [])]
+    if page['IsTruncated'] or page.get('CommonPrefixes') or any(not name.startswith(key) for name in keys):
+        raise RuntimeError('Unexpected listing for selection pointer')
+    old = read_pointer(args.bucket, key) if key in keys else None
+    if args.pointer == 'latest-validated' and old is not None and old['as_of'] > selection['as_of']:
         raise ValueError('Refusing to move latest-validated backwards')
     selection['selected_at'] = datetime.now(timezone.utc).isoformat()
     if args.approved_by:
@@ -96,15 +119,18 @@ def select(args):
         with tempfile.TemporaryDirectory(prefix='scimap-selection-') as tmp:
             history = Path(tmp) / 'audit.json'
             history.write_text(json.dumps(audit, indent=2) + '\n')
-            remote('copyto', history, f'{args.remote.rstrip("/")}/terminations/selections/{uuid.uuid4().hex}.json')
+            aws('s3api', 'put-object', '--bucket', args.bucket, '--key', f'terminations/selections/{uuid.uuid4().hex}.json',
+                '--body', history, '--content-type', 'application/json', '--if-none-match', '*', single_attempt=True)
             pointer = Path(tmp) / 'pointer.json'
             pointer.write_text(json.dumps(selection, indent=2) + '\n')
             audit['status'] = 'write_started'
             audit_path.write_text(json.dumps(audit, indent=2) + '\n')
-            remote('copyto', pointer, target, '--header-upload', 'Cache-Control: no-cache', '--header-upload', 'Content-Type: application/json')
-            if json.loads(remote('cat', target)) != selection:
+            # Disable CLI retries too: a failed response may have followed a successful PUT.
+            aws('s3api', 'put-object', '--bucket', args.bucket, '--key', key,
+                '--body', pointer, '--content-type', 'application/json', '--cache-control', 'no-cache', single_attempt=True)
+            if read_pointer(args.bucket, key) != selection:
                 raise RuntimeError('Object-store pointer differs after write')
-            public_url = f'{PUBLIC_BASE}/terminations/{args.pointer}.json?verify={uuid.uuid4().hex}'
+            public_url = f'{PUBLIC_BASE}/{key}?verify={uuid.uuid4().hex}'
             if json.loads(fetch(public_url)) != selection:
                 raise RuntimeError('Public pointer verification failed')
         audit['status'] = 'selected'
@@ -120,7 +146,7 @@ def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--upload-record', required=True)
     p.add_argument('--pointer', choices=['latest-validated', 'website-release'], required=True)
-    p.add_argument('--remote', default='r2:scimap-data')
+    p.add_argument('--bucket', default='scimap-data')
     p.add_argument('--apply', action='store_true')
     p.add_argument('--historical', action='store_true')
     p.add_argument('--approved-by')
@@ -130,4 +156,5 @@ def parse_args(argv=None):
 
 
 if __name__ == '__main__':
+    signal.signal(signal.SIGTERM, raise_interrupt)
     select(parse_args())
