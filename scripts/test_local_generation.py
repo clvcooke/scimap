@@ -13,6 +13,7 @@ import tempfile
 import threading
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, unquote, urlsplit
 from xml.sax.saxutils import escape
 import zipfile
@@ -364,6 +365,68 @@ class LocalGenerationSafetyTest(unittest.TestCase):
         self.assertNotIn("manifest.json", calls[3][1])
         self.assertIn("tiles/states/0/0/0.pbf", calls[3][1])
         self.assertEqual(calls[-1], ("public", ("manifest.json",)))
+
+    def test_public_verification_restarts_after_read_timeout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            _, args = publish_fixture(directory)
+            path = "tables/states.json"
+            with (
+                patch.object(publisher.urllib.request, "urlopen") as urlopen,
+                patch("time.sleep"),
+            ):
+                partial = urlopen.return_value.__enter__.return_value
+                partial.read.side_effect = [b"{", TimeoutError("The read operation timed out")]
+                urlopen.side_effect = [urlopen.return_value, io.BytesIO(b"{}")]
+                results = publisher.verify_public(args.release, args.public_base, [path])
+
+            self.assertEqual(urlopen.call_count, 2)
+            first, second = [urlsplit(call.args[0].full_url) for call in urlopen.call_args_list]
+            self.assertEqual(first.path, f"/{path}")
+            self.assertEqual(first.path, second.path)
+            self.assertNotEqual(first.query, second.query)
+            self.assertEqual(results, [{
+                "path": path,
+                "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+                "matches": True,
+            }])
+
+    def test_exhausted_public_verification_does_not_upload_manifest_or_pointers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest, args = publish_fixture(directory)
+            with (
+                patch.object(publisher.validator, "validate_release", return_value=manifest),
+                patch.object(publisher, "destination_is_empty", return_value=True),
+                patch.object(publisher, "verify_remote"),
+                patch.object(publisher, "aws") as aws,
+                patch.object(publisher.urllib.request, "urlopen", side_effect=URLError(TimeoutError("timed out"))) as urlopen,
+                patch("time.sleep"),
+                self.assertRaisesRegex(RuntimeError, r"candidate-1/tables/states\.json.*3 attempts.*timed out"),
+            ):
+                publisher.publish_release(args)
+            record = json.loads(args.record.read_text())
+
+        self.assertEqual(urlopen.call_count, 3)
+        keys = [call.args[call.args.index("--key") + 1] for call in aws.call_args_list]
+        self.assertEqual(keys, [
+            "terminations/releases/candidate-1/tables/states.json",
+            "terminations/releases/candidate-1/tiles/states/0/0/0.pbf",
+        ])
+        self.assertEqual(record["status"], "checked")
+        self.assertIn("candidate-1/tables/states.json", record["error"])
+
+    def test_public_verification_does_not_retry_http_errors_or_checksum_mismatches(self):
+        with tempfile.TemporaryDirectory() as directory:
+            _, args = publish_fixture(directory)
+            path = "tables/states.json"
+            not_found = HTTPError(f"{args.public_base}/{path}", 404, "Not Found", {}, None)
+            for result, message in ((not_found, r"HTTP Error 404"), (io.BytesIO(b"bad"), r"does not match")):
+                with (
+                    self.subTest(message=message),
+                    patch.object(publisher.urllib.request, "urlopen", side_effect=[result]) as urlopen,
+                    self.assertRaisesRegex(RuntimeError, message),
+                ):
+                    publisher.verify_public(args.release, args.public_base, [path])
+                urlopen.assert_called_once()
 
     def test_publisher_records_refused_non_empty_destination(self):
         with tempfile.TemporaryDirectory() as directory:
