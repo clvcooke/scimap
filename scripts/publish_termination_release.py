@@ -317,8 +317,14 @@ def fetch_sha256(url):
         digest = hashlib.sha256()
         try:
             with urllib.request.urlopen(request, timeout=60) as response:
+                received = 0
                 for block in iter(lambda: response.read(1024 * 1024), b""):
                     digest.update(block)
+                    received += len(block)
+                # read(amt) returns short data, not IncompleteRead, when the peer closes early.
+                expected = (getattr(response, "headers", None) or {}).get("Content-Length")
+                if expected is not None and expected.isdigit() and received < int(expected):
+                    raise IncompleteRead(b"", int(expected) - received)
             return digest.hexdigest()
         except (OSError, IncompleteRead) as error:
             reason = error.reason if isinstance(error, URLError) else error

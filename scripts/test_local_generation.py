@@ -414,6 +414,47 @@ class LocalGenerationSafetyTest(unittest.TestCase):
         self.assertEqual(record["status"], "checked")
         self.assertIn("candidate-1/tables/states.json", record["error"])
 
+    def test_public_verification_retries_body_truncated_by_real_server(self):
+        """A CDN that closes mid-body must be retried, not reported as a checksum mismatch."""
+        body = b"{}"
+        requests = []
+
+        class TruncateOnce(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                requests.append(self.path)
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                if len(requests) == 1:
+                    self.wfile.write(body[:1])
+                    self.close_connection = True
+                    return
+                self.wfile.write(body)
+
+        with tempfile.TemporaryDirectory() as directory:
+            _, args = publish_fixture(directory)
+            server = ThreadingHTTPServer(("127.0.0.1", 0), TruncateOnce)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with patch("time.sleep"):
+                    results = publisher.verify_public(
+                        args.release, f"http://127.0.0.1:{server.server_address[1]}", ["tables/states.json"]
+                    )
+            finally:
+                server.shutdown()
+                server.server_close()
+
+        self.assertEqual(len(requests), 2)
+        # SHA-256 of b"{}", independent of the publisher's own hashing.
+        self.assertEqual(results[0]["sha256"], "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a")
+        self.assertTrue(results[0]["matches"])
+
     def test_public_verification_does_not_retry_http_errors_or_checksum_mismatches(self):
         with tempfile.TemporaryDirectory() as directory:
             _, args = publish_fixture(directory)
