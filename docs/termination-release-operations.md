@@ -93,6 +93,8 @@ python scripts/publish_termination_release.py /path/to/release \
 
 The publisher refuses a destination that already has objects, puts each object with `If-None-Match: *` and `Content-MD5`, uploads every file except the manifest, downloads every object and checks its size and SHA-256, checks public checksums, and uploads the manifest last. Listings pass `--no-paginate` so the publisher owns continuation tokens. `AWS_DEFAULT_OUTPUT=off` or `text` cannot make an occupied prefix look empty, and each listing response stays one service page. A blank, malformed, or incomplete listing fails before any upload. The upload record stores the publisher git revision separately from the candidate manifest's code provenance. It does not change `latest-validated.json`, `website-release.json`, or `/termination-selection.json`.
 
+Public checksum reads retry timeouts, connection errors, and interrupted HTTP responses up to three total attempts per object, hashing the full response from the start each time. HTTP status errors and checksum mismatches fail immediately. If retries run out, the upload record names the failing object; a failed artifact check leaves the manifest unpublished.
+
 Use an upload record from `publish_termination_release.py` with status `published`.
 The selector checks the public manifest hash, validation, code cleanliness, supported
 point policy and recorded public checksums for every table/CSV/institution artifact.

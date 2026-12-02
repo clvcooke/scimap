@@ -20,6 +20,7 @@ import argparse
 import base64
 from datetime import datetime, timezone
 import hashlib
+from http.client import IncompleteRead
 import importlib.util
 import json
 import os
@@ -27,6 +28,8 @@ from pathlib import Path
 import signal
 import subprocess
 import tempfile
+import time
+from urllib.error import URLError
 import urllib.request
 import uuid
 
@@ -304,16 +307,32 @@ def sample_files(root, manifest):
 
 
 def fetch_sha256(url):
-    # Cache-bust so a 404 cached before the upload cannot mask the new object.
-    request = urllib.request.Request(
-        f"{url}?verify={uuid.uuid4().hex}",
-        headers={"User-Agent": "scimap-release-publisher", "Accept-Encoding": "identity"},
-    )
-    digest = hashlib.sha256()
-    with urllib.request.urlopen(request, timeout=60) as response:
-        for block in iter(lambda: response.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    attempts = 3
+    for attempt in range(1, attempts + 1):
+        # Cache-bust so a 404 cached before the upload cannot mask the new object.
+        request = urllib.request.Request(
+            f"{url}?verify={uuid.uuid4().hex}",
+            headers={"User-Agent": "scimap-release-publisher", "Accept-Encoding": "identity"},
+        )
+        digest = hashlib.sha256()
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                received = 0
+                for block in iter(lambda: response.read(1024 * 1024), b""):
+                    digest.update(block)
+                    received += len(block)
+                # read(amt) returns short data, not IncompleteRead, when the peer closes early.
+                expected = (getattr(response, "headers", None) or {}).get("Content-Length")
+                if expected is not None and expected.isdigit() and received < int(expected):
+                    raise IncompleteRead(b"", int(expected) - received)
+            return digest.hexdigest()
+        except (OSError, IncompleteRead) as error:
+            reason = error.reason if isinstance(error, URLError) else error
+            if not isinstance(reason, (TimeoutError, ConnectionError, IncompleteRead)):
+                raise RuntimeError(f"Public checksum read failed for {url}: {error}") from error
+            if attempt == attempts:
+                raise RuntimeError(f"Public checksum read failed for {url} after {attempts} attempts: {error}") from error
+            time.sleep(attempt)
 
 
 def verify_public(root, public_url, paths):
