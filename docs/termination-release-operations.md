@@ -88,8 +88,23 @@ Publish a new release ID:
 ```sh
 python scripts/publish_termination_release.py /path/to/release \
   --remote s3://scimap-data \
+  --scientific-report /path/to/analysis/run-report.json \
   --record /path/to/upload-record.json
 ```
+
+Everything in the release directory is public. The builder never copies the
+scientific `run-report.json` into it, because that report holds unreviewed
+diagnostics (problem text, source column names, reference fingerprints). The
+release carries `inputs/scientific-run.json` instead. That file has only
+allowlisted fields: status, cutoff, code revision, validation mode and status,
+error and warning check names, each check's name, status and problem count,
+output and source-snapshot sizes and SHA-256, and per-source freshness dates and
+counts. It also records the SHA-256 of the exact report it came from. The build
+stops if a report value does not fit the allowlist. The manifest's `sources`,
+`validation` and `code.SciMap_Maps` must equal this file. Keep the full report
+with the run's private operations evidence. With `--scientific-report`,
+validation and publication also check that the release was built from exactly
+that report. Without it, they check the allowlisted fields only.
 
 The publisher refuses a destination that already has objects, puts each object with `If-None-Match: *` and `Content-MD5`, uploads every file except the manifest, downloads every object and checks its size and SHA-256, checks public checksums, and uploads the manifest last. Listings pass `--no-paginate` so the publisher owns continuation tokens. `AWS_DEFAULT_OUTPUT=off` or `text` cannot make an occupied prefix look empty, and each listing response stays one service page. A blank, malformed, or incomplete listing fails before any upload. The upload record stores the publisher git revision separately from the candidate manifest's code provenance. It does not change `latest-validated.json`, `website-release.json`, or `/termination-selection.json`.
 

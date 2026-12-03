@@ -1026,17 +1026,24 @@ class ValidatedRunTest(unittest.TestCase):
     def test_publisher_rechecks_scientific_report(self):
         with tempfile.TemporaryDirectory() as directory:
             root = self.make_run(directory)
-            report = json.loads((root / "run-report.json").read_text())
-            report["code"] = {"revision": "abc", "dirty": False}
-            (root / "run-report.json").write_text(json.dumps(report))
+            report_path = root / "run-report.json"
+            report = json.loads(report_path.read_text())
+            report["code"] = {"revision": "a" * 40, "dirty": False}
+            report_path.write_text(json.dumps(report))
+            public_run = validator.public_scientific_run(report, builder.sha256_file(report_path))
+            (root / "inputs").mkdir()
+            (root / validator.SCIENTIFIC_RUN_PATH).write_text(json.dumps(public_run))
             manifest = {
-                "as_of": report["as_of"], "code": {"SciMap_Maps": report["code"]},
+                "as_of": report["as_of"], "code": {"SciMap_Maps": public_run["code"]},
                 "validation": {"status": "passed", "warnings": []},
+                "sources": public_run["sources"],
                 "artifacts": {"inputs": {"scientific_run": {
-                    "path": "run-report.json", "sha256": builder.sha256_file(root / "run-report.json")}},
+                    "path": validator.SCIENTIFIC_RUN_PATH,
+                    "sha256": builder.sha256_file(root / validator.SCIENTIFIC_RUN_PATH)}},
                     "downloads": {"terminations_state.csv": dict(report["outputs"]["terminations_state.csv"])}}
             }
             validator.validate_scientific_provenance(root, manifest)
+            validator.validate_scientific_provenance(root, manifest, report_path)
             manifest["artifacts"]["downloads"]["terminations_state.csv"]["sha256"] = "changed"
             with self.assertRaisesRegex(RuntimeError, "does not match validated output"):
                 validator.validate_scientific_provenance(root, manifest)
@@ -1048,6 +1055,257 @@ class ValidatedRunTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "validated scientific run"):
                 validator.validate_release(root)
 
+
+
+SENTINEL = "SENTINEL-private-diagnostic-7f3a"
+
+
+class PublicDiagnosticsTest(unittest.TestCase):
+    """The staged release (everything the publisher uploads) carries no run-report diagnostics."""
+
+    def make_analysis(self, directory, report_changes=None):
+        analysis = Path(directory, "analysis")
+        analysis.mkdir()
+        outputs = {}
+        for name in builder.DOWNLOAD_FILES:
+            (analysis / name).write_text(f"key,week\n{name},2026-10-23\n")
+            outputs[name] = {
+                "bytes": (analysis / name).stat().st_size,
+                "sha256": builder.sha256_file(analysis / name),
+                "note": SENTINEL,
+            }
+        freshness = {
+            name: {
+                "latest_event_on_or_before_as_of": "2026-10-20",
+                "events_after_as_of": 0,
+                "rows": 3,
+                "required_data_changed": False,
+                "columns_added": [SENTINEL],
+                "columns_removed": ["", "Type"],
+                "problems": [SENTINEL],
+            }
+            for name in ("nih_v3_terminations.csv", "nsf_terminations.csv")
+        }
+        report = {
+            "status": "passed",
+            "as_of": "2026-10-26",
+            "code": {"revision": "b" * 40, "dirty": False, "remote": SENTINEL},
+            "notes": SENTINEL,
+            "comparison": {"reference_output": SENTINEL, "files": {SENTINEL: {"keys": 1}}},
+            "inputs": {
+                "source-snapshot/nih_v3_terminations.csv": {"bytes": 10, "sha256": "c" * 64, "url": SENTINEL},
+                "source-snapshot/manifest.json": {"bytes": 11, "sha256": "d" * 64},
+                f"external/{SENTINEL}.csv": {"bytes": 12, "sha256": "e" * 64},
+            },
+            "outputs": outputs,
+            "validation": {
+                "mode": "enforce",
+                "status": "passed",
+                "errors": [],
+                "warnings": ["source_schema_drift:nih_v3_terminations.csv", "nih_unmatched_locations"],
+                "checks": [
+                    {"name": "source_schema_drift:nih_v3_terminations.csv", "title": SENTINEL, "status": "warning",
+                     "problems": [f"columns removed: {SENTINEL}"], "problem_count": 1},
+                    {"name": "source_freshness", "title": "Source freshness", "status": "passed",
+                     "problems": [], "problem_count": 0, "sources": freshness},
+                    {"name": "nih_unmatched_locations", "title": "Unmatched", "status": "warning",
+                     "problems": [f"{SENTINEL} University, CA, tract 06001400100: $1,234.56"], "problem_count": 7,
+                     "unmatched_loss": 1234.56, "provisional_limit": SENTINEL},
+                    {"name": "institution_name_collisions", "title": "Collisions", "status": "info",
+                     "problems": [SENTINEL], "problem_count": 3},
+                ],
+            },
+        }
+        for key, value in (report_changes or {}).items():
+            report[key] = value
+        (analysis / "run-report.json").write_text(json.dumps(report, indent=2))
+        return analysis
+
+    def fake_generation(self, command):
+        command = [str(part) for part in command]
+        output = Path(command[command.index("--output-dir") + 1])
+        if Path(command[1]).name == "terminations.py":
+            release_id = command[command.index("--release-id") + 1]
+            for level in builder.LEVELS:
+                tile = output / f"tiles_{level}_total_v{release_id}-v2" / "0" / "0"
+                tile.mkdir(parents=True)
+                (tile / "0.pbf").write_bytes(b"tile")
+            (output / "terminated_grants.json").write_text("[]")
+            (output / "state_total_losses.json").write_text("{}")
+        else:
+            for level in builder.LEVELS:
+                (output / f"table_terminations_{level}.json").write_text("[]")
+
+    def build(self, directory, analysis, release_id="candidate-1"):
+        args = SimpleNamespace(
+            analysis_dir=analysis, week=None, release_id=release_id,
+            output=Path(directory, "release"), prototype=False, geo_dir=None,
+        )
+        with (
+            patch.object(builder, "run", self.fake_generation),
+            patch.object(builder, "git_state", return_value={"revision": "f" * 40, "dirty": False}),
+            patch.object(builder, "load_release_validator", return_value=validator),
+            patch.object(validator, "validate_tile_content", return_value=[]),
+            redirect_stdout(io.StringIO()),
+        ):
+            return builder.build_release(args)
+
+    def validate(self, release, report=None):
+        with patch.object(validator, "validate_tile_content", return_value=[]), redirect_stdout(io.StringIO()):
+            return validator.validate_release(release, report)
+
+    def test_staged_release_contains_no_run_report_diagnostics(self):
+        with tempfile.TemporaryDirectory() as directory:
+            analysis = self.make_analysis(directory)
+            release = self.build(directory, analysis)
+            staged = [path for path in release.rglob("*") if path.is_file()]
+            for path in staged:
+                with self.subTest(path=path.relative_to(release).as_posix()):
+                    self.assertNotIn(SENTINEL, path.relative_to(release).as_posix())
+                    self.assertNotIn(SENTINEL.encode(), path.read_bytes())
+            self.assertNotIn(release / "inputs" / "scientific-run-report.json", staged)
+            self.assertIn(release / validator.SCIENTIFIC_RUN_PATH, staged)
+            # Everything the publisher would upload is exactly what was scanned.
+            self.assertEqual(
+                {relative for relative, _ in publisher.release_files(release, include_manifest=True)},
+                {path.relative_to(release).as_posix() for path in staged},
+            )
+
+            manifest = self.validate(release, analysis / "run-report.json")
+            public_run = json.loads((release / validator.SCIENTIFIC_RUN_PATH).read_text())
+            self.assertEqual(public_run["report_sha256"], builder.sha256_file(analysis / "run-report.json"))
+            self.assertEqual(manifest["code"]["SciMap_Maps"], {"revision": "b" * 40, "dirty": False})
+            self.assertEqual(manifest["validation"], {
+                "status": "passed",
+                "warnings": ["source_schema_drift:nih_v3_terminations.csv", "nih_unmatched_locations"],
+            })
+            self.assertEqual(public_run["validation"]["checks"][2], {
+                "name": "nih_unmatched_locations", "status": "warning", "problem_count": 7,
+            })
+            self.assertEqual(manifest["sources"]["freshness"]["nih_v3_terminations.csv"], {
+                "latest_event_on_or_before_as_of": "2026-10-20",
+                "events_after_as_of": 0,
+                "rows": 3,
+                "required_data_changed": False,
+            })
+            self.assertEqual(
+                set(manifest["sources"]["snapshot_files"]),
+                {"source-snapshot/nih_v3_terminations.csv", "source-snapshot/manifest.json"},
+            )
+            # The release still validates without the private report (as the pinned daily publisher calls it).
+            self.validate(release)
+
+    def test_unpublishable_report_values_stop_the_build(self):
+        bad_checks = [
+            {"name": f"{SENTINEL} warning", "status": "warning", "problem_count": 1},
+        ]
+        cases = {
+            "warning name": {"validation": {"mode": "enforce", "status": "passed", "errors": [],
+                                            "warnings": [SENTINEL], "checks": []}},
+            "check name": {"validation": {"mode": "enforce", "status": "passed", "errors": [],
+                                          "warnings": [], "checks": bad_checks}},
+            "freshness date": {"validation": {"mode": "enforce", "status": "passed", "errors": [], "warnings": [],
+                                              "checks": [{"name": "source_freshness", "status": "passed",
+                                                          "problem_count": 0, "sources": {"nih_v3_terminations.csv": {
+                                                              "latest_event_on_or_before_as_of": SENTINEL}}}]}},
+            "code revision": {"code": {"revision": SENTINEL, "dirty": False}},
+        }
+        for label, changes in cases.items():
+            with self.subTest(label), tempfile.TemporaryDirectory() as directory:
+                analysis = self.make_analysis(directory, changes)
+                with self.assertRaisesRegex(SystemExit, "not publishable"):
+                    self.build(directory, analysis)
+                self.assertFalse(Path(directory, "release").exists())
+
+    def test_unexpected_value_types_are_not_publishable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = json.loads((self.make_analysis(directory) / "run-report.json").read_text())
+        for field, value in (("status", ["passed"]), ("status", {"passed": True}), ("as_of", 20261026)):
+            with self.subTest(field=field, value=value), self.assertRaises(validator.NotPublishable):
+                validator.public_scientific_run({**report, field: value}, "a" * 64)
+        run = validator.public_scientific_run(report, "a" * 64)
+        with self.assertRaises(validator.NotPublishable):
+            validator._publishable({**run, "schema_version": True})
+
+    def test_release_is_bound_to_its_exact_run_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            analysis = self.make_analysis(directory)
+            release = self.build(directory, analysis)
+            report_path = analysis / "run-report.json"
+            other = Path(directory, "other-run-report.json")
+            # Same public fields, different private diagnostics: a different run.
+            report = json.loads(report_path.read_text())
+            report["validation"]["checks"][0]["problems"] = ["another run"]
+            other.write_text(json.dumps(report, indent=2))
+            with self.assertRaisesRegex(RuntimeError, "not the one this release was built from"):
+                self.validate(release, other)
+            # A report with the recorded hash but a public field that disagrees is also rejected.
+            public_run_path = release / validator.SCIENTIFIC_RUN_PATH
+            public_run = json.loads(public_run_path.read_text())
+            public_run["as_of"] = "2026-10-27"
+            public_run_path.write_text(json.dumps(public_run))
+            manifest = json.loads((release / "manifest.json").read_text())
+            manifest["artifacts"]["inputs"]["scientific_run"]["sha256"] = builder.sha256_file(public_run_path)
+            with self.assertRaisesRegex(RuntimeError, "differs from the scientific run report"):
+                validator.validate_scientific_provenance(release, manifest, report_path)
+
+    def test_public_run_with_extra_fields_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            release = self.build(directory, self.make_analysis(directory))
+            public_run_path = release / validator.SCIENTIFIC_RUN_PATH
+            for mutate in (
+                lambda run: run["validation"]["checks"][0].update(problems=[SENTINEL]),
+                lambda run: run.update(comparison={"reference_output": SENTINEL}),
+                lambda run: run["sources"]["freshness"]["nih_v3_terminations.csv"].update(columns_added=[SENTINEL]),
+            ):
+                public_run = json.loads(public_run_path.read_text())
+                mutate(public_run)
+                manifest = json.loads((release / "manifest.json").read_text())
+                with tempfile.TemporaryDirectory() as copy:
+                    copied = Path(copy, "release")
+                    shutil.copytree(release, copied)
+                    (copied / validator.SCIENTIFIC_RUN_PATH).write_text(json.dumps(public_run))
+                    manifest["artifacts"]["inputs"]["scientific_run"]["sha256"] = builder.sha256_file(
+                        copied / validator.SCIENTIFIC_RUN_PATH
+                    )
+                    with self.subTest(public_run=public_run), self.assertRaisesRegex(RuntimeError, "outside the allowlist"):
+                        validator.validate_scientific_provenance(copied, manifest)
+
+    def test_manifest_sources_must_match_the_public_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            release = self.build(directory, self.make_analysis(directory))
+            manifest = json.loads((release / "manifest.json").read_text())
+            manifest["sources"]["freshness"]["nih_v3_terminations.csv"]["columns_removed"] = [SENTINEL]
+            with self.assertRaisesRegex(RuntimeError, "Source provenance differs"):
+                validator.validate_scientific_provenance(release, manifest)
+
+    def test_full_run_report_in_a_release_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            analysis = self.make_analysis(directory)
+            release = self.build(directory, analysis)
+            manifest_path = release / "manifest.json"
+            manifest = json.loads(manifest_path.read_text())
+            shutil.copy2(analysis / "run-report.json", release / "inputs" / "scientific-run-report.json")
+            legacy = {"path": "inputs/scientific-run-report.json",
+                      "sha256": builder.sha256_file(release / "inputs" / "scientific-run-report.json")}
+            for inputs, message in (
+                ({**manifest["artifacts"]["inputs"], "scientific_run": legacy}, "not the public projection"),
+                ({**manifest["artifacts"]["inputs"], "scientific_report": legacy}, "Release inputs must be exactly"),
+            ):
+                manifest["artifacts"]["inputs"] = inputs
+                manifest_path.write_text(json.dumps(manifest))
+                with self.subTest(message), self.assertRaisesRegex(RuntimeError, message):
+                    self.validate(release)
+
+    def test_publisher_passes_the_private_report_to_validation(self):
+        args = publisher.parse_args(["release", "--scientific-report", "run-report.json", "--dry-run"])
+        self.assertEqual(args.scientific_report, "run-report.json")
+        with (
+            patch.object(publisher.validator, "validate_release", side_effect=RuntimeError("stop")) as validate,
+            self.assertRaisesRegex(RuntimeError, "stop"),
+        ):
+            publisher.publish_release(args)
+        validate.assert_called_once_with(Path("release").resolve(), "run-report.json")
 
 
 class ReviewRegressionTests(unittest.TestCase):

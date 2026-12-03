@@ -353,7 +353,7 @@ def local_inventory(root):
 
 def publish_release(args):
     root = Path(args.release).resolve()
-    manifest = validator.validate_release(root)
+    manifest = validator.validate_release(root, getattr(args, "scientific_report", None))
     release_id = manifest["release_id"]
     prefix = args.prefix.strip("/")
     bucket = bucket_name(args.remote)
@@ -438,6 +438,10 @@ def parse_args(argv=None):
     parser.add_argument("--prefix", default=DEFAULT_PREFIX)
     parser.add_argument("--public-base", default=DEFAULT_PUBLIC_BASE)
     parser.add_argument("--record", help="Upload record path (default: scripts/outputs/uploads/<release-id>-<UTC time>.json)")
+    parser.add_argument(
+        "--scientific-report",
+        help="The run's private run-report.json; refuse to publish unless the release was built from exactly this report",
+    )
     parser.add_argument("--dry-run", action="store_true")
     return parser.parse_args(argv)
 
