@@ -1,7 +1,4 @@
-import copy
 import json
-from pathlib import Path
-import tempfile
 import unittest
 
 import review_summary
@@ -101,18 +98,6 @@ def october_report():
     }
 
 
-def published_contract_accepts(manifest, scientific_validation, release_warnings):
-    """Fields checked by the published validator and selector at scimap ca167515."""
-    if manifest.get("status") != "candidate" or manifest.get("approval_candidate") is not True:
-        return False
-    if manifest.get("schema_version") != 1:
-        return False
-    if manifest.get("validation") != scientific_validation:
-        return False
-    expected_release = {"status": "passed", "warnings": sorted(release_warnings)}
-    return manifest.get("release_validation") == expected_release
-
-
 class ReviewSummaryTest(unittest.TestCase):
     def test_october_shape_keeps_only_public_aggregates(self):
         summary = review_summary.public_review_summary(october_report(), RELEASE_ID)
@@ -124,7 +109,10 @@ class ReviewSummaryTest(unittest.TestCase):
                 "as_of": "2026-10-26",
                 "reference": "approved-reference",
                 "comparison_week": "2026-10-23",
-                "changes_recorded": True,
+                "comparisons": [
+                    {"agency": "nih", "status": "compared"},
+                    {"agency": "nsf", "status": "compared"},
+                ],
                 "source_checks_recorded": True,
                 "source_files": [
                     {"source": "nih", "required_check": "passed", "column_change": "removed"},
@@ -186,7 +174,10 @@ class ReviewSummaryTest(unittest.TestCase):
         }
         summary = review_summary.public_review_summary(report, RELEASE_ID)
         self.assertEqual(summary["changes"], [])
-        self.assertTrue(summary["changes_recorded"])
+        self.assertEqual(
+            summary["comparisons"],
+            [{"agency": "nih", "status": "compared"}, {"agency": "nsf", "status": "not_recorded"}],
+        )
         self.assertEqual(
             summary["source_files"],
             [
@@ -213,60 +204,71 @@ class ReviewSummaryTest(unittest.TestCase):
         }
         summary = review_summary.public_review_summary(report, RELEASE_ID)
         self.assertEqual(summary["reference"], "unspecified")
-        self.assertFalse(summary["changes_recorded"])
+        self.assertEqual(
+            summary["comparisons"],
+            [{"agency": "nih", "status": "not_recorded"}, {"agency": "nsf", "status": "not_recorded"}],
+        )
         self.assertEqual(summary["source_files"][0]["required_check"], "failed")
         self.assertNotIn(SECRET, json.dumps(summary))
         self.assertNotIn("/private/inputs", json.dumps(summary))
 
-    def test_optional_summary_preserves_published_manifest_checks(self):
-        scientific = {"status": "passed", "warnings": ["drift_from_reference"]}
-        warnings = ["Guam geometry is limited"]
-        manifest = {
-            "schema_version": 1,
-            "status": "candidate",
-            "release_id": RELEASE_ID,
-            "approval_candidate": True,
-            "validation": scientific,
-            "release_validation": {"status": "passed", "warnings": warnings},
+    def test_unparseable_measures_are_not_reported_as_no_change(self):
+        for raw in ("-2.0%", {"pct": -0.02}, None, {"change": float("inf")}):
+            report = october_report()
+            drift = report["validation"]["checks"][-2]
+            drift["totals"] = {"nih": {"week": "2026-10-23", "current_loss": raw}}
+            summary = review_summary.public_review_summary(report, RELEASE_ID)
+            self.assertEqual(summary["changes"], [])
+            self.assertEqual(
+                summary["comparisons"],
+                [{"agency": "nih", "status": "incomplete"}, {"agency": "nsf", "status": "not_recorded"}],
+                raw,
+            )
+
+    def test_one_unreadable_measure_keeps_the_readable_rows(self):
+        report = october_report()
+        report["validation"]["checks"][-2]["totals"]["nih"]["overall_job_loss"] = "n/a"
+        summary = review_summary.public_review_summary(report, RELEASE_ID)
+        self.assertEqual(len(summary["changes"]), 4)
+        self.assertEqual(summary["comparisons"][0], {"agency": "nih", "status": "incomplete"})
+        self.assertEqual(summary["comparisons"][1], {"agency": "nsf", "status": "compared"})
+
+    def test_agency_block_without_measures_is_not_recorded(self):
+        report = october_report()
+        report["validation"]["checks"][-2]["totals"]["nsf"] = {"week": "2026-10-23"}
+        summary = review_summary.public_review_summary(report, RELEASE_ID)
+        self.assertEqual(summary["comparisons"][1], {"agency": "nsf", "status": "not_recorded"})
+
+    def test_large_finite_change_is_kept(self):
+        report = october_report()
+        report["validation"]["checks"][-2]["totals"]["nsf"]["current_loss"] = {
+            "change": 11.5,
+            "previous": 2000,
+            "current": 25000,
         }
-        before = copy.deepcopy(manifest)
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory, "run-report.json")
-            path.write_text(json.dumps(october_report()))
-            review_summary.maybe_attach_review_summary(manifest, path, RELEASE_ID)
-        self.assertTrue(published_contract_accepts(manifest, scientific, warnings))
-        self.assertEqual(manifest["validation"], before["validation"])
-        self.assertEqual(manifest["release_validation"], before["release_validation"])
-        self.assertEqual(manifest["review_summary"]["release_id"], RELEASE_ID)
-        self.assertNotIn("review_summary", manifest["validation"])
-
-    def test_omitted_report_leaves_the_manifest_unchanged(self):
-        manifest = {"schema_version": 1, "release_id": RELEASE_ID}
-        before = copy.deepcopy(manifest)
-        self.assertEqual(review_summary.maybe_attach_review_summary(manifest, None, RELEASE_ID), before)
-
-    def test_unreadable_report_does_not_echo_its_contents(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory, "run-report.json")
-            path.write_text("{not json " + SECRET)
-            with self.assertRaises(SystemExit) as raised:
-                review_summary.read_review_report(path)
-        self.assertEqual(str(raised.exception), "Could not read --review-report")
-        self.assertNotIn(SECRET, str(raised.exception))
-
-    def test_builder_accepts_the_optional_report_without_requiring_one(self):
-        import importlib.util
-
-        path = Path(__file__).with_name("build_termination_release.py")
-        spec = importlib.util.spec_from_file_location("build_termination_release", path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        self.assertIsNone(module.parse_args(["--week", "2026-10-23", "--release-id", RELEASE_ID]).review_report)
-        args = module.parse_args(
-            ["--week", "2026-10-23", "--release-id", RELEASE_ID, "--review-report", "run-report.json"]
+        summary = review_summary.public_review_summary(report, RELEASE_ID)
+        nsf = [row for row in summary["changes"] if row["agency"] == "nsf"]
+        self.assertEqual(
+            nsf,
+            [
+                {
+                    "agency": "nsf",
+                    "measure": "current_loss",
+                    "week": "2026-10-23",
+                    "change": 11.5,
+                    "previous": 2000,
+                    "current": 25000,
+                }
+            ],
         )
-        self.assertEqual(args.review_report, "run-report.json")
 
+    def test_release_ids_match_the_builder_rule(self):
+        long_id = "r" + "a" * 240
+        self.assertEqual(review_summary.public_review_summary(october_report(), long_id)["release_id"], long_id)
+        self.assertEqual(review_summary.public_review_summary(october_report(), "preview")["release_id"], "preview")
+        for bad in ("../x", "a/b", "", "-x"):
+            with self.assertRaises(ValueError):
+                review_summary.public_review_summary(october_report(), bad)
 
 if __name__ == "__main__":
     unittest.main()

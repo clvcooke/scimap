@@ -3,10 +3,7 @@ import { formatCurrency, formatMetricValue } from '@/lib/constants'
 /** Public origin used by the termination release loader. This page reads one manifest and does not select a release. */
 export const RELEASE_DATA_ROOT = 'https://data.scienceimpacts.org/terminations/releases/'
 
-/** Reserved id for the synthetic example. It is never requested from the data origin. */
-export const PREVIEW_RELEASE_ID = 'preview'
-
-const RELEASE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/
+const RELEASE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const AGENCIES = ['nih', 'nsf'] as const
 const MEASURES = [
   'current_loss',
@@ -26,11 +23,18 @@ const COLUMN_CHANGES = [
   'not_recorded',
 ] as const
 const REFERENCES = ['approved-reference', 'unspecified'] as const
+const COMPARISON_STATUSES = ['compared', 'incomplete', 'not_recorded'] as const
 
 export type ReviewAgency = (typeof AGENCIES)[number]
 export type ReviewMeasure = (typeof MEASURES)[number]
 export type RequiredCheck = (typeof REQUIRED_CHECKS)[number]
 export type ColumnChange = (typeof COLUMN_CHANGES)[number]
+export type ComparisonStatus = (typeof COMPARISON_STATUSES)[number]
+
+export interface AgencyComparison {
+  agency: ReviewAgency
+  status: ComparisonStatus
+}
 
 export interface ReviewChange {
   agency: ReviewAgency
@@ -53,14 +57,13 @@ export interface ReviewSummary {
   asOf?: string
   reference: (typeof REFERENCES)[number]
   comparisonWeek?: string
-  changesRecorded: boolean
+  comparisons: AgencyComparison[]
   sourceChecksRecorded: boolean
   sourceFiles: SourceFileNotice[]
   changes: ReviewChange[]
 }
 
 export type ReviewLoad =
-  | { state: 'preview'; summary: ReviewSummary }
   | { state: 'invalid' }
   | { state: 'not-found' }
   | { state: 'unavailable'; releaseId: string }
@@ -97,7 +100,7 @@ export function isReleaseId(value: string): boolean {
 }
 
 export function releaseManifestUrl(releaseId: string): string {
-  if (!isReleaseId(releaseId) || releaseId === PREVIEW_RELEASE_ID) {
+  if (!isReleaseId(releaseId)) {
     throw new Error('Invalid release id')
   }
   return `${RELEASE_DATA_ROOT}${releaseId}/manifest.json`
@@ -136,7 +139,7 @@ function parseChange(value: unknown): ReviewChange | undefined {
   const agency = oneOf(row.agency, AGENCIES)
   const measure = oneOf(row.measure, MEASURES)
   const change = finiteNumber(row.change)
-  if (!agency || !measure || change === undefined || Math.abs(change) > 10) return undefined
+  if (!agency || !measure || change === undefined) return undefined
   const parsed: ReviewChange = { agency, measure, change }
   const week = isoDate(row.week)
   if (week) parsed.week = week
@@ -148,6 +151,15 @@ function parseChange(value: unknown): ReviewChange | undefined {
     parsed.current = current
   }
   return parsed
+}
+
+function parseComparison(value: unknown): AgencyComparison | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const row = value as Record<string, unknown>
+  const agency = oneOf(row.agency, AGENCIES)
+  const status = oneOf(row.status, COMPARISON_STATUSES)
+  if (!agency || !status) return undefined
+  return { agency, status }
 }
 
 function parseSource(value: unknown): SourceFileNotice | undefined {
@@ -166,14 +178,20 @@ export function parseReviewSummary(value: unknown, releaseId: string): ReviewSum
   const raw = value as Record<string, unknown>
   if (raw.schema_version !== 1 || raw.release_id !== releaseId) return undefined
   const reference = oneOf(raw.reference, REFERENCES)
+  if (!reference || typeof raw.source_checks_recorded !== 'boolean') return undefined
   if (
-    !reference ||
-    typeof raw.changes_recorded !== 'boolean' ||
-    typeof raw.source_checks_recorded !== 'boolean'
+    !Array.isArray(raw.changes) ||
+    !Array.isArray(raw.source_files) ||
+    !Array.isArray(raw.comparisons)
   ) {
     return undefined
   }
-  if (!Array.isArray(raw.changes) || !Array.isArray(raw.source_files)) return undefined
+  const comparisons: AgencyComparison[] = []
+  for (const row of raw.comparisons) {
+    const parsed = parseComparison(row)
+    if (!parsed || comparisons.some((item) => item.agency === parsed.agency)) return undefined
+    comparisons.push(parsed)
+  }
   const changes: ReviewChange[] = []
   for (const row of raw.changes) {
     const parsed = parseChange(row)
@@ -190,7 +208,7 @@ export function parseReviewSummary(value: unknown, releaseId: string): ReviewSum
     schemaVersion: 1,
     releaseId,
     reference,
-    changesRecorded: raw.changes_recorded,
+    comparisons,
     sourceChecksRecorded: raw.source_checks_recorded,
     sourceFiles,
     changes,
@@ -200,55 +218,6 @@ export function parseReviewSummary(value: unknown, releaseId: string): ReviewSum
   if (asOf) summary.asOf = asOf
   if (comparisonWeek) summary.comparisonWeek = comparisonWeek
   return summary
-}
-
-/**
- * Synthetic October 23 shape: NIH current loss down about 2.0% and overall loss up about 2.4%.
- * Required source checks pass even though columns changed. Round totals are demonstration figures.
- */
-export const PREVIEW_SUMMARY: ReviewSummary = {
-  schemaVersion: 1,
-  releaseId: PREVIEW_RELEASE_ID,
-  reference: 'approved-reference',
-  comparisonWeek: '2026-10-23',
-  changesRecorded: true,
-  sourceChecksRecorded: true,
-  sourceFiles: [
-    { source: 'nih', requiredCheck: 'passed', columnChange: 'removed' },
-    { source: 'nsf', requiredCheck: 'passed', columnChange: 'removed' },
-  ],
-  changes: [
-    {
-      agency: 'nih',
-      measure: 'current_loss',
-      week: '2026-10-23',
-      change: -0.02,
-      previous: 100_000_000,
-      current: 98_000_000,
-    },
-    {
-      agency: 'nih',
-      measure: 'current_econ_loss',
-      week: '2026-10-23',
-      change: -0.019,
-      previous: 100_000_000,
-      current: 98_100_000,
-    },
-    {
-      agency: 'nih',
-      measure: 'current_job_loss',
-      week: '2026-10-23',
-      change: -0.017,
-    },
-    {
-      agency: 'nih',
-      measure: 'overall_loss',
-      week: '2026-10-23',
-      change: 0.024,
-      previous: 100_000_000,
-      current: 102_400_000,
-    },
-  ],
 }
 
 export function formatAboutPercent(change: number): string {
@@ -285,11 +254,26 @@ export function changeSentence(change: ReviewChange): string {
   return `${agency} ${MEASURE_LABELS[change.measure]} is ${formatAboutPercent(change.change)}.`
 }
 
+function comparisonSentence(summary: ReviewSummary, comparison: AgencyComparison): string {
+  const agency = agencyLabel(comparison.agency)
+  if (comparison.status === 'not_recorded')
+    return `${agency} change figures were not included in this summary.`
+  if (comparison.status === 'incomplete')
+    return `Some ${agency} change figures could not be read, so ${agency} changes may be missing from this list.`
+  return summary.changes.some((change) => change.agency === comparison.agency)
+    ? ''
+    : `No ${agency} aggregate measure moved enough to list.`
+}
+
 export function changesSummary(summary: ReviewSummary): string {
-  if (!summary.changesRecorded)
+  if (summary.comparisons.every((comparison) => comparison.status === 'not_recorded'))
     return 'Significant-change figures were not included in this summary.'
-  if (summary.changes.length === 0) return 'No aggregate measure moved enough to list.'
-  return summary.changes.map(changeSentence).join(' ')
+  return [
+    ...summary.changes.map(changeSentence),
+    ...summary.comparisons.map((comparison) => comparisonSentence(summary, comparison)),
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 
 export function sourceSentence(file: SourceFileNotice): string {
@@ -328,7 +312,6 @@ export async function loadReviewSummary(
   releaseId: string,
   fetcher: typeof fetch = fetch,
 ): Promise<ReviewLoad> {
-  if (releaseId === PREVIEW_RELEASE_ID) return { state: 'preview', summary: PREVIEW_SUMMARY }
   if (!isReleaseId(releaseId)) return { state: 'invalid' }
   let response: Response
   try {

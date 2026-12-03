@@ -11,18 +11,12 @@ import {
   type ReviewSummary,
 } from '@/lib/review-summary'
 
-function SummaryBody({ summary, preview }: { summary: ReviewSummary; preview: boolean }) {
+function SummaryBody({ summary }: { summary: ReviewSummary }) {
   const showRaw = summary.changes.some(
     (change) => change.previous !== undefined && change.current !== undefined,
   )
   return (
     <>
-      {preview && (
-        <p className="mt-4 rounded-md border border-gray-200 bg-white p-4 text-sm leading-6 text-gray-700">
-          This is a synthetic example shaped like the October 23 comparison. The round totals are
-          demonstration figures, not a published candidate.
-        </p>
-      )}
       <p className="mt-4 text-base leading-7 text-gray-800">{comparisonIntro(summary)}</p>
       <p className="mt-3 text-base leading-7 text-gray-800">{changesSummary(summary)}</p>
       <section className="mt-8" aria-labelledby="significant-changes-heading">
@@ -131,7 +125,7 @@ export function ReviewDifferences({ model }: { model: ReviewLoad | { state: 'loa
       <article className="mx-auto w-full max-w-3xl">
         <h1 className="text-2xl font-bold text-brand-blue md:text-3xl">Review differences</h1>
         <p className="mt-3 text-base leading-7 text-gray-700">
-          This page compares one candidate with the approved reference. It does not approve the
+          This page compares one candidate with its comparison reference. It does not approve the
           data.
         </p>
         {model.state === 'loading' && (
@@ -164,12 +158,10 @@ export function ReviewDifferences({ model }: { model: ReviewLoad | { state: 'loa
             Release {model.releaseId} includes a comparison summary, but it could not be read.
           </p>
         )}
-        {(model.state === 'preview' || model.state === 'ready') && (
+        {model.state === 'ready' && (
           <>
-            {model.state === 'ready' && (
-              <p className="mt-4 text-sm font-medium text-gray-600">Release {model.releaseId}</p>
-            )}
-            <SummaryBody summary={model.summary} preview={model.state === 'preview'} />
+            <p className="mt-4 text-sm font-medium text-gray-600">Release {model.releaseId}</p>
+            <SummaryBody summary={model.summary} />
           </>
         )}
       </article>

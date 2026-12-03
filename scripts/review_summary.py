@@ -6,28 +6,25 @@ pointer, or any other release file.
 
 Route: ``/review/<release-id>``
 Manifest: ``https://data.scienceimpacts.org/terminations/releases/<release-id>/manifest.json``
-``/review/preview`` is a synthetic page and never requests a manifest. Do not
-publish a release whose id is ``preview``.
 
-Attach the returned object as the top-level manifest key ``review_summary``
-before ``manifest.json`` is written or hashed. Leave it off when this function
-returns None. Do not place it inside ``validation`` or ``release_validation``:
-the published validator compares those objects exactly. The publisher uploads
-the manifest bytes and does not reject an unknown top-level key, and the
-selector only reads schema version, release id, the two validation statuses,
-and ``approval_candidate``. Older manifests that omit this key stay valid.
+To publish a summary, the release builder passes the validated analysis report
+it built the candidate from to ``public_review_summary`` and stores the returned object as
+the top-level manifest key ``review_summary`` before ``manifest.json`` is
+written or hashed. It leaves the key off when the function returns None. Do not
+place it inside ``validation`` or ``release_validation``: the published
+validator compares those objects exactly. Older manifests that omit this key
+stay valid.
 
-The summary keeps run and release identity, the comparison reference and week,
-source-column change categories, required-check status, and named NIH/NSF
-aggregate ratios. Raw previous and current totals are copied only when the
-report already provides them and they agree with that ratio. Warning text,
-column names, row counts, paths, and other report fields are not copied.
+The summary keeps release identity, the comparison reference and week, a
+per-agency comparison status, source-column change categories, required-check
+status, and named NIH/NSF aggregate ratios. Raw previous and current totals are
+copied only when the report already provides them and they agree with that
+ratio. Warning text, column names, row counts, paths, and other report fields
+are not copied.
 """
 
-import json
 import math
 from datetime import date
-from pathlib import Path
 import re
 
 RELEASE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -163,19 +160,25 @@ def _measure_values(raw):
 def _changes(totals):
     rows = []
     weeks = []
+    comparisons = []
     for agency in AGENCIES:
-        block = totals.get(agency)
+        block = totals.get(agency) if isinstance(totals, dict) else None
         if not isinstance(block, dict):
+            comparisons.append({"agency": agency, "status": "not_recorded"})
             continue
         week = iso_date(block.get("week"))
         if week:
             weeks.append(week)
+        parsed_any = False
+        unreadable = False
         for measure in MEASURES:
             if measure not in block:
                 continue
             parsed = _measure_values(block.get(measure))
             if parsed is None:
+                unreadable = True
                 continue
+            parsed_any = True
             change, previous, current = parsed
             if abs(change) <= SIGNIFICANT_CHANGE:
                 continue
@@ -186,8 +189,15 @@ def _changes(totals):
                 row["previous"] = previous
                 row["current"] = current
             rows.append(row)
+        if unreadable:
+            status = "incomplete"
+        elif parsed_any:
+            status = "compared"
+        else:
+            status = "not_recorded"
+        comparisons.append({"agency": agency, "status": status})
     comparison_week = weeks[0] if weeks and all(item == weeks[0] for item in weeks) else None
-    return rows, comparison_week
+    return rows, comparisons, comparison_week
 
 
 def public_review_summary(report, release_id):
@@ -200,12 +210,7 @@ def public_review_summary(report, release_id):
     source_files = _source_files(checks)
     drift = checks.get("drift_from_reference")
     totals = drift.get("totals") if isinstance(drift, dict) else None
-    if isinstance(totals, dict):
-        changes, comparison_week = _changes(totals)
-        changes_recorded = True
-    else:
-        changes, comparison_week = [], None
-        changes_recorded = False
+    changes, comparisons, comparison_week = _changes(totals)
     reference = (
         "approved-reference"
         if report["comparison"].get("reference_output") == APPROVED_REFERENCE
@@ -215,7 +220,7 @@ def public_review_summary(report, release_id):
         "schema_version": 1,
         "release_id": release_id,
         "reference": reference,
-        "changes_recorded": changes_recorded,
+        "comparisons": comparisons,
         "source_checks_recorded": bool(source_files),
         "source_files": source_files,
         "changes": changes,
@@ -226,23 +231,3 @@ def public_review_summary(report, release_id):
     if comparison_week:
         summary["comparison_week"] = comparison_week
     return summary
-
-
-def read_review_report(path):
-    try:
-        report = json.loads(Path(path).read_text())
-    except (OSError, json.JSONDecodeError) as error:
-        raise SystemExit("Could not read --review-report") from error
-    if not isinstance(report, dict):
-        raise SystemExit("Could not read --review-report")
-    return report
-
-
-def maybe_attach_review_summary(manifest, review_report_path, release_id):
-    """Attach the summary without changing fields the publisher checks."""
-    if not review_report_path:
-        return manifest
-    summary = public_review_summary(read_review_report(review_report_path), release_id)
-    if summary is not None:
-        manifest["review_summary"] = summary
-    return manifest
