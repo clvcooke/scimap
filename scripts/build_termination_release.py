@@ -3,6 +3,7 @@
 import argparse
 from datetime import date, datetime, timezone
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import re
@@ -83,6 +84,10 @@ def parse_args(argv=None):
     parser.add_argument(
         "--geo-dir",
         help="Optional directory containing unpacked geographic reference files",
+    )
+    parser.add_argument(
+        "--review-report",
+        help="Optional analysis run report. A public comparison summary is copied onto the manifest when the report includes one.",
     )
     return parser.parse_args(argv)
 
@@ -240,6 +245,14 @@ def build_release(args):
                 },
             },
         }
+        if args.review_report:
+            helper = SCRIPT_DIR / "review_summary.py"
+            spec = importlib.util.spec_from_file_location("review_summary", helper)
+            if spec is None or spec.loader is None:
+                raise SystemExit("Could not read --review-report")
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.maybe_attach_review_summary(manifest, args.review_report, args.release_id)
         (release / "manifest.json").write_text(
             json.dumps(manifest, indent=2, sort_keys=True) + "\n"
         )
