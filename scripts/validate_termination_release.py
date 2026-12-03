@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import math
+import re
 from pathlib import Path
 
 
@@ -87,32 +88,204 @@ def validate_file(root, record):
 
 
 
-def validate_scientific_provenance(root, manifest):
-    """Require the packaged downloads to be the exact outputs that passed science checks."""
+# The full scientific run report holds unreviewed diagnostics (problem text, source
+# columns, reference fingerprints) and stays with the run. A release publishes only
+# this allowlisted projection of it, bound to the exact report by its SHA-256.
+SCIENTIFIC_RUN_PATH = "inputs/scientific-run.json"
+PUBLIC_RUN_SCHEMA = 1
+RELEASE_INPUTS = {"analysis_files", "scientific_run"}
+CHECK_NAME = re.compile(r"[a-z][a-z0-9_]*(:[a-z0-9][a-z0-9_.-]*\.csv)?")
+FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+SNAPSHOT_NAME = re.compile(r"source-snapshot/[A-Za-z0-9][A-Za-z0-9_.-]*")
+ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+SHA256 = re.compile(r"[0-9a-f]{64}")
+GIT_REVISION = re.compile(r"[0-9a-f]{40}")
+FRESHNESS_FIELDS = {
+    "latest_event_on_or_before_as_of": "date",
+    "events_after_as_of": "count",
+    "rows": "count",
+    "required_data_changed": "flag",
+}
+
+
+class NotPublishable(ValueError):
+    """A run-report value falls outside the public allowlist."""
+
+
+def _public(kind, value, field):
+    if kind == "date":
+        ok = value is None or (isinstance(value, str) and ISO_DATE.fullmatch(value))
+    elif kind == "count":
+        ok = type(value) is int and value >= 0
+    elif kind == "flag":
+        ok = type(value) is bool
+    else:
+        ok = isinstance(value, str) and kind.fullmatch(value)
+    if not ok:
+        raise NotPublishable(f"Scientific run field {field} is not publishable")
+    return value
+
+
+def _choice(value, allowed, field):
+    if type(value) not in (str, int) or value not in allowed:
+        raise NotPublishable(f"Scientific run field {field} is not publishable")
+    return value
+
+
+def _mapping(value, field):
+    if not isinstance(value, dict):
+        raise NotPublishable(f"Scientific run field {field} is not publishable")
+    return value
+
+
+def _file_records(records, field, pattern):
+    return {
+        _public(pattern, name, field): {
+            "bytes": _public("count", _mapping(record, field).get("bytes"), f"{field}.bytes"),
+            "sha256": _public(SHA256, record.get("sha256"), f"{field}.sha256"),
+        }
+        for name, record in _mapping(records, field).items()
+    }
+
+
+def _freshness(source):
+    source = _mapping(source, "sources.freshness")
+    return {
+        field: _public(kind, source[field], f"sources.freshness.{field}")
+        for field, kind in FRESHNESS_FIELDS.items()
+        if field in source
+    }
+
+
+def _publishable(view):
+    """Rebuild a scientific run view from allowlisted fields only, or raise NotPublishable."""
+    view = _mapping(view, "run")
+    validation = _mapping(view.get("validation"), "validation")
+    code = _mapping(view.get("code"), "code")
+    sources = _mapping(view.get("sources"), "sources")
+    checks = validation.get("checks")
+    if not isinstance(checks, list):
+        raise NotPublishable("Scientific run field validation.checks is not publishable")
+    names = {}
+    for key in ("errors", "warnings"):
+        if not isinstance(validation.get(key), list):
+            raise NotPublishable(f"Scientific run field validation.{key} is not publishable")
+        names[key] = [_public(CHECK_NAME, name, f"validation.{key}") for name in validation[key]]
+    return {
+        "schema_version": _choice(view.get("schema_version"), {PUBLIC_RUN_SCHEMA}, "schema_version"),
+        "report_sha256": _public(SHA256, view.get("report_sha256"), "report_sha256"),
+        "status": _choice(view.get("status"), {"passed", "failed"}, "status"),
+        "as_of": _public(ISO_DATE, view.get("as_of"), "as_of"),
+        "code": {
+            "revision": _public(GIT_REVISION, code.get("revision"), "code.revision"),
+            "dirty": _public("flag", code.get("dirty"), "code.dirty"),
+        },
+        "validation": {
+            "mode": _choice(validation.get("mode"), {"enforce", "report"}, "validation.mode"),
+            "status": _choice(validation.get("status"), {"passed", "failed"}, "validation.status"),
+            **names,
+            "checks": [
+                {
+                    "name": _public(CHECK_NAME, _mapping(check, "validation.checks").get("name"), "validation.checks.name"),
+                    "status": _choice(check.get("status"), {"passed", "info", "warning", "error"}, "validation.checks.status"),
+                    "problem_count": _public("count", check.get("problem_count"), "validation.checks.problem_count"),
+                }
+                for check in checks
+            ],
+        },
+        "outputs": _file_records(view.get("outputs"), "outputs", FILE_NAME),
+        "sources": {
+            "snapshot_files": _file_records(sources.get("snapshot_files"), "sources.snapshot_files", SNAPSHOT_NAME),
+            "freshness": {
+                _public(FILE_NAME, name, "sources.freshness"): _freshness(source)
+                for name, source in _mapping(sources.get("freshness"), "sources.freshness").items()
+            },
+        },
+    }
+
+
+def public_scientific_run(report, report_sha256):
+    """The publishable projection of a full scientific run report."""
+    report = _mapping(report, "run")
+    validation = _mapping(report.get("validation"), "validation")
+    checks = validation.get("checks", [])
+    freshness = next(
+        (check.get("sources", {}) for check in checks if isinstance(check, dict) and check.get("name") == "source_freshness"),
+        {},
+    )
+    inputs = _mapping(report.get("inputs", {}), "inputs")
+    return _publishable({
+        "schema_version": PUBLIC_RUN_SCHEMA,
+        "report_sha256": report_sha256,
+        "status": report.get("status"),
+        "as_of": report.get("as_of"),
+        "code": report.get("code"),
+        "validation": {
+            "mode": validation.get("mode"),
+            "status": validation.get("status"),
+            "errors": validation.get("errors", []),
+            "warnings": validation.get("warnings"),
+            "checks": checks,
+        },
+        "outputs": report.get("outputs"),
+        "sources": {
+            "snapshot_files": {name: record for name, record in inputs.items() if name.startswith("source-snapshot/")},
+            "freshness": freshness,
+        },
+    })
+
+
+def validate_scientific_provenance(root, manifest, scientific_report=None):
+    """Require the packaged downloads to be the exact outputs that passed science checks.
+
+    The release carries only the public projection. With scientific_report (the
+    run's private run-report.json), also require that projection to be exactly
+    the one derived from that report.
+    """
     record = manifest["artifacts"]["inputs"].get("scientific_run")
     if not record:
-        raise RuntimeError("Missing scientific run report")
+        raise RuntimeError("Missing scientific run record")
+    if record.get("path") != SCIENTIFIC_RUN_PATH:
+        raise RuntimeError("Scientific run record is not the public projection")
     validate_file(root, record)
-    report = json.loads((root / record["path"]).read_text())
-    validation = report.get("validation", {})
-    if (report.get("status") != "passed" or validation.get("mode") != "enforce"
-            or validation.get("status") != "passed" or validation.get("errors")):
+    run = json.loads((root / record["path"]).read_text())
+    try:
+        allowed = _publishable(run)
+    except NotPublishable as error:
+        raise RuntimeError(f"Public scientific run is not allowlisted: {error}") from error
+    if allowed != run:
+        raise RuntimeError("Public scientific run contains fields outside the allowlist")
+    if scientific_report is not None:
+        report_path = Path(scientific_report)
+        if sha256(report_path) != run["report_sha256"]:
+            raise RuntimeError("Scientific run report is not the one this release was built from")
+        try:
+            expected = public_scientific_run(json.loads(report_path.read_text()), run["report_sha256"])
+        except NotPublishable as error:
+            raise RuntimeError(f"Scientific run report is not publishable: {error}") from error
+        if expected != run:
+            raise RuntimeError("Public scientific run differs from the scientific run report")
+    validation = run["validation"]
+    if (run["status"] != "passed" or validation["mode"] != "enforce"
+            or validation["status"] != "passed" or validation["errors"]):
         raise RuntimeError("Scientific run did not pass enforced validation")
-    if report.get("code") != manifest["code"]["SciMap_Maps"]:
+    if run["code"] != manifest["code"]["SciMap_Maps"]:
         raise RuntimeError("Scientific code provenance differs from the manifest")
-    if report.get("as_of") != manifest.get("as_of"):
+    if run["as_of"] != manifest.get("as_of"):
         raise RuntimeError("Scientific cutoff differs from the manifest")
     if manifest.get("validation") != {
         "status": validation["status"], "warnings": validation["warnings"]
     }:
         raise RuntimeError("Scientific validation differs from the manifest")
+    if manifest.get("sources") != run["sources"]:
+        raise RuntimeError("Source provenance differs from the scientific run")
     for name, artifact in manifest["artifacts"]["downloads"].items():
-        expected = report.get("outputs", {}).get(name)
+        expected = run["outputs"].get(name)
         if not expected or any(artifact.get(key) != expected.get(key) for key in ("bytes", "sha256")):
             raise RuntimeError(f"Download does not match validated output: {name}")
 
 
-def validate_release(root):
+def validate_release(root, scientific_report=None):
     manifest_path = root / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
     if manifest.get("status") != "candidate":
@@ -122,8 +295,10 @@ def validate_release(root):
     if manifest["code"]["scimap"]["dirty"] or manifest["code"]["SciMap_Maps"]["dirty"]:
         raise RuntimeError("Candidate was generated from dirty code")
 
-    validate_scientific_provenance(root, manifest)
     artifacts = manifest["artifacts"]
+    if set(artifacts["inputs"]) != RELEASE_INPUTS:
+        raise RuntimeError("Release inputs must be exactly the analysis file list and the public scientific run")
+    validate_scientific_provenance(root, manifest, scientific_report)
     for record in artifacts["tables"].values():
         validate_file(root, record)
     validate_file(root, artifacts["institutions"])
@@ -252,8 +427,12 @@ def reject_undeclared_files(root, artifacts):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("release")
+    parser.add_argument(
+        "--scientific-report",
+        help="The run's private run-report.json; also require the release to be built from exactly this report",
+    )
     args = parser.parse_args()
-    manifest = validate_release(Path(args.release).resolve())
+    manifest = validate_release(Path(args.release).resolve(), args.scientific_report)
     counts = {name: item["file_count"] for name, item in manifest["artifacts"]["tiles"].items()}
     print(f"Validated candidate {manifest['release_id']}: {counts}")
 

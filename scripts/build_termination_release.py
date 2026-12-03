@@ -2,8 +2,12 @@
 
 The run's run-report.json must show an enforced, passing validation, and every
 analysis file the release packages must match the fingerprint recorded in that
-report. `--prototype` keeps the original behaviour for committed outputs that
-have no run report; such releases are never candidates for approval.
+report. The release directory is published as a whole, so the full run report
+is never copied into it: the release carries only an allowlisted projection
+(inputs/scientific-run.json) bound to the report by its SHA-256, and the full
+report stays with the run. `--prototype` keeps the original behaviour for
+committed outputs that have no run report; such releases are never candidates
+for approval.
 """
 
 import argparse
@@ -135,19 +139,6 @@ def load_validated_run(analysis_dir, week):
     return report, derived
 
 
-def source_provenance(report):
-    """Grant Witness snapshot and freshness, as recorded by the validated run."""
-    inputs = report.get("inputs", {})
-    freshness = next(
-        (check.get("sources", {}) for check in report["validation"]["checks"] if check["name"] == "source_freshness"),
-        {},
-    )
-    return {
-        "snapshot_files": {name: record for name, record in inputs.items() if name.startswith("source-snapshot/")},
-        "freshness": freshness,
-    }
-
-
 def load_release_validator():
     spec = importlib.util.spec_from_file_location(
         "validate_termination_release", SCRIPT_DIR / "validate_termination_release.py"
@@ -176,12 +167,18 @@ def build_release(args):
         raise SystemExit(f"Refusing to overwrite existing release directory: {output}")
 
     analysis_report_path = analysis_dir / "run-report.json"
+    validator = load_release_validator()
+    public_run = None
     if getattr(args, "prototype", False):
         if not args.week:
             raise SystemExit("--prototype requires --week")
         analysis_report, week = None, args.week
     else:
         analysis_report, week = load_validated_run(analysis_dir, args.week)
+        try:
+            public_run = validator.public_scientific_run(analysis_report, sha256_file(analysis_report_path))
+        except validator.NotPublishable as error:
+            raise SystemExit(f"{error}; refusing to build a release from {analysis_report_path}") from error
 
     sources = {}
     for filename in DOWNLOAD_FILES:
@@ -278,12 +275,12 @@ def build_release(args):
         source_record = inputs / "analysis-files.json"
         source_record.write_text(json.dumps(sources, indent=2, sort_keys=True) + "\n")
         analysis_report_record = None
-        if analysis_report is not None:
-            copied_report = inputs / "scientific-run-report.json"
-            shutil.copy2(analysis_report_path, copied_report)
+        if public_run is not None:
+            public_run_file = release / validator.SCIENTIFIC_RUN_PATH
+            public_run_file.write_text(json.dumps(public_run, indent=2, sort_keys=True) + "\n")
             analysis_report_record = {
-                "path": "inputs/scientific-run-report.json",
-                "sha256": sha256_file(copied_report),
+                "path": validator.SCIENTIFIC_RUN_PATH,
+                "sha256": sha256_file(public_run_file),
             }
 
         state_totals = release / "state-total-losses.json"
@@ -297,14 +294,14 @@ def build_release(args):
             "as_of": analysis_report.get("as_of") if analysis_report else None,
             "reporting_week": week,
             "approval_candidate": analysis_report is not None,
-            "sources": source_provenance(analysis_report) if analysis_report else None,
+            "sources": public_run["sources"] if public_run else None,
             "validation": {
-                "status": analysis_report["validation"]["status"],
-                "warnings": analysis_report["validation"]["warnings"],
-            } if analysis_report else None,
+                "status": public_run["validation"]["status"],
+                "warnings": public_run["validation"]["warnings"],
+            } if public_run else None,
             "code": {
                 "scimap": git_state(PROJECT_ROOT),
-                "SciMap_Maps": analysis_report["code"] if analysis_report else git_state(analysis_dir.parent),
+                "SciMap_Maps": public_run["code"] if public_run else git_state(analysis_dir.parent),
             },
             "metrics": {
                 "overall": {
@@ -344,8 +341,9 @@ def build_release(args):
                 },
             },
         }
+        if public_run is not None:
+            validator.validate_scientific_provenance(release, manifest, analysis_report_path)
         # Persist release-level coverage warnings separately from scientific validation.
-        validator = load_release_validator()
         warnings = sorted(validator.validate_tile_content(release, manifest))
         manifest["release_validation"] = {"status": "passed", "warnings": warnings}
         manifest["institution_points"] = {
