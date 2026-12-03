@@ -42,13 +42,12 @@ function summaryPayload(extra?: Record<string, unknown>) {
       {
         agency: 'nih',
         measure: 'current_loss',
-        week: '2026-10-23',
         change: -0.02,
         previous: 100_000_000,
         current: 98_000_000,
         label: SCRIPT,
       },
-      { agency: 'nih', measure: 'overall_loss', week: '2026-10-23', change: 0.024 },
+      { agency: 'nih', measure: 'overall_loss', change: 0.024 },
     ],
     note: SCRIPT,
     ...extra,
@@ -97,6 +96,22 @@ describe('review summary', () => {
       label: '4 grants',
     } as never)
     expect(parseReviewSummary(payload, RELEASE_ID)).toBeUndefined()
+  })
+
+  it('names an agency whose source checks were not recorded', () => {
+    const parsed = parseReviewSummary(
+      summaryPayload({
+        source_files: [
+          { source: 'nih', required_check: 'passed', column_change: 'none' },
+          { source: 'nsf', required_check: 'not_recorded', column_change: 'not_recorded' },
+        ],
+      }),
+      RELEASE_ID,
+    )
+    expect(sourceSummary(parsed!)).toEqual([
+      'NIH source file: required checks passed, and no column changes were recorded.',
+      'NSF source file: the required-check result was not included, and column changes were not included.',
+    ])
   })
 
   it('keeps a summary readable when one change is very large', () => {

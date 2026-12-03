@@ -119,20 +119,18 @@ class ReviewSummaryTest(unittest.TestCase):
                     {"source": "nsf", "required_check": "passed", "column_change": "removed"},
                 ],
                 "changes": [
-                    {"agency": "nih", "measure": "current_loss", "week": "2026-10-23", "change": -0.02},
+                    {"agency": "nih", "measure": "current_loss", "change": -0.02},
                     {
                         "agency": "nih",
                         "measure": "current_econ_loss",
-                        "week": "2026-10-23",
                         "change": -0.019,
                     },
                     {
                         "agency": "nih",
                         "measure": "current_job_loss",
-                        "week": "2026-10-23",
                         "change": -0.017,
                     },
-                    {"agency": "nih", "measure": "overall_loss", "week": "2026-10-23", "change": 0.024},
+                    {"agency": "nih", "measure": "overall_loss", "change": 0.024},
                 ],
             },
         )
@@ -208,9 +206,27 @@ class ReviewSummaryTest(unittest.TestCase):
             summary["comparisons"],
             [{"agency": "nih", "status": "not_recorded"}, {"agency": "nsf", "status": "not_recorded"}],
         )
-        self.assertEqual(summary["source_files"][0]["required_check"], "failed")
+        self.assertTrue(summary["source_checks_recorded"])
+        self.assertEqual(
+            summary["source_files"],
+            [
+                {"source": "nih", "required_check": "failed", "column_change": "not_recorded"},
+                {"source": "nsf", "required_check": "not_recorded", "column_change": "not_recorded"},
+            ],
+        )
         self.assertNotIn(SECRET, json.dumps(summary))
         self.assertNotIn("/private/inputs", json.dumps(summary))
+
+    def test_report_without_source_checks_marks_both_agencies_not_recorded(self):
+        report = {"comparison": {"reference_output": "approved-output-fixture"}, "validation": {"checks": []}}
+        summary = review_summary.public_review_summary(report, RELEASE_ID)
+        self.assertFalse(summary["source_checks_recorded"])
+        self.assertEqual([row["source"] for row in summary["source_files"]], ["nih", "nsf"])
+
+    def test_rows_do_not_carry_a_week(self):
+        summary = review_summary.public_review_summary(october_report(), RELEASE_ID)
+        self.assertTrue(summary["changes"])
+        self.assertTrue(all("week" not in row for row in summary["changes"]))
 
     def test_unparseable_measures_are_not_reported_as_no_change(self):
         for raw in ("-2.0%", {"pct": -0.02}, None, {"change": float("inf")}):
@@ -254,7 +270,6 @@ class ReviewSummaryTest(unittest.TestCase):
                 {
                     "agency": "nsf",
                     "measure": "current_loss",
-                    "week": "2026-10-23",
                     "change": 11.5,
                     "previous": 2000,
                     "current": 25000,

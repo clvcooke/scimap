@@ -19,7 +19,6 @@ export const OCTOBER_FIXTURE: ReviewSummary = {
     {
       agency: 'nih',
       measure: 'current_loss',
-      week: '2026-10-23',
       change: -0.02,
       previous: 100_000_000,
       current: 98_000_000,
@@ -27,16 +26,14 @@ export const OCTOBER_FIXTURE: ReviewSummary = {
     {
       agency: 'nih',
       measure: 'current_econ_loss',
-      week: '2026-10-23',
       change: -0.019,
       previous: 100_000_000,
       current: 98_100_000,
     },
-    { agency: 'nih', measure: 'current_job_loss', week: '2026-10-23', change: -0.017 },
+    { agency: 'nih', measure: 'current_job_loss', change: -0.017 },
     {
       agency: 'nih',
       measure: 'overall_loss',
-      week: '2026-10-23',
       change: 0.024,
       previous: 100_000_000,
       current: 102_400_000,

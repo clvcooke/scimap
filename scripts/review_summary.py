@@ -118,13 +118,14 @@ def _source_files(checks):
     if not isinstance(sources, dict):
         sources = {}
     files = []
+    recorded = False
     for agency in AGENCIES:
         filename = SOURCE_FILES[agency]
         schema = checks.get(f"source_schema:{filename}")
         drift = checks.get(f"source_schema_drift:{filename}")
         file_summary = sources.get(filename)
-        if schema is None and drift is None and not isinstance(file_summary, dict):
-            continue
+        if schema is not None or drift is not None or isinstance(file_summary, dict):
+            recorded = True
         files.append(
             {
                 "source": agency,
@@ -132,7 +133,7 @@ def _source_files(checks):
                 "column_change": _column_change(file_summary, drift),
             }
         )
-    return files
+    return files, recorded
 
 
 def _measure_values(raw):
@@ -183,8 +184,6 @@ def _changes(totals):
             if abs(change) <= SIGNIFICANT_CHANGE:
                 continue
             row = {"agency": agency, "measure": measure, "change": change}
-            if week:
-                row["week"] = week
             if previous is not None and current is not None:
                 row["previous"] = previous
                 row["current"] = current
@@ -207,7 +206,7 @@ def public_review_summary(report, release_id):
     if not isinstance(release_id, str) or not RELEASE_ID.fullmatch(release_id):
         raise ValueError("release id is not valid")
     checks = _checks(report)
-    source_files = _source_files(checks)
+    source_files, source_checks_recorded = _source_files(checks)
     drift = checks.get("drift_from_reference")
     totals = drift.get("totals") if isinstance(drift, dict) else None
     changes, comparisons, comparison_week = _changes(totals)
@@ -221,7 +220,7 @@ def public_review_summary(report, release_id):
         "release_id": release_id,
         "reference": reference,
         "comparisons": comparisons,
-        "source_checks_recorded": bool(source_files),
+        "source_checks_recorded": source_checks_recorded,
         "source_files": source_files,
         "changes": changes,
     }

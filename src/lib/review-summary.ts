@@ -39,7 +39,6 @@ export interface AgencyComparison {
 export interface ReviewChange {
   agency: ReviewAgency
   measure: ReviewMeasure
-  week?: string
   change: number
   previous?: number
   current?: number
@@ -141,8 +140,6 @@ function parseChange(value: unknown): ReviewChange | undefined {
   const change = finiteNumber(row.change)
   if (!agency || !measure || change === undefined) return undefined
   const parsed: ReviewChange = { agency, measure, change }
-  const week = isoDate(row.week)
-  if (week) parsed.week = week
   if ('previous' in row || 'current' in row) {
     const previous = finiteNumber(row.previous)
     const current = finiteNumber(row.current)
