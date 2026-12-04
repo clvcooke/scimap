@@ -1,87 +1,205 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router'
 import { routeTree } from '@/routeTree.gen'
 import { ReviewDifferences } from './ReviewDifferences'
-import type { ReviewSummary } from '@/lib/review-summary'
-import { OCTOBER_FIXTURE } from '@/lib/review-summary.fixture'
+import { loadReviewSummary, type ReviewLoad } from '@/lib/review-summary'
+import {
+  REAL_CANDIDATE,
+  REVIEW_SCENARIOS,
+  SYNTHETIC_MISSING_BASELINE,
+  SYNTHETIC_MIXED_WEEKS,
+  SYNTHETIC_NAMED_FIELDS,
+  SYNTHETIC_NO_SUMMARY,
+  SYNTHETIC_NOT_FOUND,
+  SYNTHETIC_UNREADABLE,
+  type ReviewScenario,
+} from '@/lib/review-summary.fixture'
 
 afterEach(cleanup)
 
-const emptySummary: ReviewSummary = {
-  ...OCTOBER_FIXTURE,
-  changes: [],
-  sourceFiles: [
-    { source: 'nih', requiredCheck: 'passed', columnChange: 'none' },
-    { source: 'nsf', requiredCheck: 'passed', columnChange: 'none' },
-  ],
+/** Load a scenario through the real loader, as the route does. */
+async function load(scenario: ReviewScenario): Promise<ReviewLoad> {
+  const fetcher = vi.fn(() =>
+    Promise.resolve(
+      scenario.manifest
+        ? new Response(JSON.stringify(scenario.manifest), { status: 200 })
+        : new Response('missing', { status: 404 }),
+    ),
+  )
+  return loadReviewSummary(scenario.id, fetcher)
+}
+
+async function renderScenario(scenario: ReviewScenario) {
+  return render(<ReviewDifferences model={await load(scenario)} />)
+}
+
+function agencyCard(name: 'NIH' | 'NSF') {
+  return screen.getByRole('region', { name })
 }
 
 describe('review differences page', () => {
-  it('renders a comparison without offering a download', () => {
-    const { container } = render(
-      <ReviewDifferences
-        model={{ state: 'ready', releaseId: OCTOBER_FIXTURE.releaseId, summary: OCTOBER_FIXTURE }}
-      />,
-    )
+  it('shows the real candidate with its dates kept apart from the reference week', async () => {
+    const { container } = await renderScenario(REAL_CANDIDATE)
+    const candidate = screen.getByRole('region', { name: 'Candidate' })
+    expect(within(candidate).getByText(REAL_CANDIDATE.id)).toBeInTheDocument()
+    expect(within(candidate).getByText('November 24, 2026')).toBeInTheDocument()
+    expect(within(candidate).getByText('November 20, 2026')).toBeInTheDocument()
+    const reference = screen.getByRole('region', { name: 'Reference' })
+    expect(within(reference).getByText('Week of October 23, 2026')).toBeInTheDocument()
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Review differences' }),
+      within(reference).getByText('This page does not confirm that the reference was approved.'),
     ).toBeInTheDocument()
-    expect(screen.getByText(/NIH current loss is down about 2.0%/)).toBeInTheDocument()
-    expect(screen.getByText(/NIH overall loss is up about 2.4%/)).toBeInTheDocument()
+    expect(container.textContent).not.toMatch(/approved reference/i)
+
+    const nih = agencyCard('NIH')
+    expect(within(nih).getAllByText('6 totals changed')).not.toHaveLength(0)
+    const rows = within(
+      within(nih).getByRole('list', { name: 'NIH totals that changed by more than 0.1%' }),
+    ).getAllByRole('listitem')
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'current loss-2.0%',
+      'current economic impact-1.9%',
+      'current job loss-1.7%',
+      'overall loss-0.14%',
+      'overall economic impact-0.14%',
+      'overall job loss-0.14%',
+    ])
     expect(
-      screen.getByRole('table', {
-        name: 'Significant aggregate changes since the comparison reference',
-      }),
+      within(nih).getByText('Reference and candidate totals were not included, only the change.'),
     ).toBeInTheDocument()
-    expect(screen.getByRole('columnheader', { name: 'Previous total' })).toBeInTheDocument()
-    expect(screen.getAllByText('Not provided')).toHaveLength(2)
-    expect(screen.getByRole('heading', { name: 'Source file notices' })).toBeInTheDocument()
-    expect(screen.getAllByText(/columns were removed/)).toHaveLength(2)
-    expect(screen.getByText(/not a failed run/)).toBeInTheDocument()
-    expect(screen.getAllByText(/does not approve the data/).length).toBeGreaterThan(0)
-    expect(container.querySelector('[role="alert"]')).toBeNull()
-    expect(container.innerHTML).not.toContain('download')
-    expect(container.innerHTML).not.toContain('<script')
-    expect(screen.queryByText(/grant/i)).not.toBeInTheDocument()
-    expect(container.querySelector('.overflow-x-auto')).not.toBeNull()
+    expect(within(nih).getByText('Columns were removed.')).toBeInTheDocument()
+    expect(
+      within(nih).getByText(
+        'Which columns changed was not included, so the effect on the analysis is not assessed.',
+      ),
+    ).toBeInTheDocument()
+
+    const nsf = agencyCard('NSF')
+    expect(within(nsf).getByText('No NSF total changed by more than 0.1%.')).toBeInTheDocument()
+    expect(within(nsf).queryByRole('list', { name: /totals that changed/ })).toBeNull()
+
+    const glance = screen.getByRole('region', { name: 'At a glance' })
+    expect(within(glance).getByText('Largest: current loss -2.0%')).toBeInTheDocument()
   })
 
-  it('keeps an old release distinct from a finished comparison with nothing to report', () => {
-    const { unmount } = render(
-      <ReviewDifferences model={{ state: 'unavailable', releaseId: '2026-10-05d' }} />,
+  it('shows signed changes with reference and candidate totals only where provided', async () => {
+    await renderScenario(SYNTHETIC_NAMED_FIELDS)
+    const nih = agencyCard('NIH')
+    expect(within(nih).getByText('Reference $1B → candidate $980M')).toBeInTheDocument()
+    expect(within(nih).getByText('-1.5%')).toBeInTheDocument()
+    const nsf = agencyCard('NSF')
+    expect(within(nsf).getByText('+2.4%')).toBeInTheDocument()
+    expect(
+      within(nsf).getByText('Reference and candidate totals were not included, only the change.'),
+    ).toBeInTheDocument()
+  })
+
+  it('names allowlisted source fields and whether each affects the analysis', async () => {
+    await renderScenario(SYNTHETIC_NAMED_FIELDS)
+    const nih = agencyCard('NIH')
+    expect(within(nih).getByText('A required source check did not pass.')).toBeInTheDocument()
+    expect(within(nih).getByText('Columns were added and removed.')).toBeInTheDocument()
+    const country = within(nih).getByText('org_country').closest('li')!
+    expect(country.textContent).toBe(
+      'org_country Removed; affects the analysis: the analysis reads this field.',
     )
+    expect(within(nih).getByText('topics').closest('li')!.textContent).toContain(
+      'does not affect the analysis',
+    )
+    expect(within(nih).getByText('restoration_indicators').closest('li')!.textContent).toContain(
+      'effect on the analysis not assessed',
+    )
+    expect(
+      within(nih).getByText(
+        '1 other column changed without a public name; effect on the analysis not assessed.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(agencyCard('NSF')).getByText('No column changes were reported.'),
+    ).toBeInTheDocument()
+  })
+
+  it('keeps a missing baseline and an uncompared agency distinct from no change', async () => {
+    await renderScenario(SYNTHETIC_MISSING_BASELINE)
+    const nih = agencyCard('NIH')
+    expect(within(nih).getByText('No significant change')).toBeInTheDocument()
+    expect(
+      within(nih).getByText(
+        'Columns were not compared: the run had no earlier copy of this file to compare with.',
+      ),
+    ).toBeInTheDocument()
+    const nsf = agencyCard('NSF')
+    expect(within(nsf).getByText('Not compared')).toBeInTheDocument()
+    expect(within(nsf).getByText(/This is not the same as no change/)).toBeInTheDocument()
+    expect(within(nsf).queryByText(/No NSF total changed/)).toBeNull()
+    expect(screen.queryByText(/No column changes/)).toBeNull()
+  })
+
+  it('shows each agency week when the agencies were compared at different weeks', async () => {
+    await renderScenario(SYNTHETIC_MIXED_WEEKS)
+    const reference = screen.getByRole('region', { name: 'Reference' })
+    expect(
+      within(reference).getByText('Different weeks for each agency (shown below)'),
+    ).toBeInTheDocument()
+    expect(
+      within(agencyCard('NIH')).getByText('Compared at the week of November 27, 2026'),
+    ).toBeInTheDocument()
+    expect(
+      within(agencyCard('NSF')).getByText('Compared at the week of October 16, 2026'),
+    ).toBeInTheDocument()
+    expect(within(agencyCard('NIH')).getByText('Incomplete')).toBeInTheDocument()
+    expect(
+      within(agencyCard('NIH')).getByText('Source-file checks were not included in this summary.'),
+    ).toBeInTheDocument()
+  })
+
+  it('keeps unpublished, unreadable, missing, and invalid releases apart', async () => {
+    const { unmount } = await renderScenario(SYNTHETIC_NO_SUMMARY)
     expect(screen.getByText(/does not include a comparison summary/)).toBeInTheDocument()
     expect(screen.getByText(/different from a finished comparison/)).toBeInTheDocument()
-    expect(screen.queryByText(/no column changes were recorded/)).not.toBeInTheDocument()
     unmount()
 
-    render(
-      <ReviewDifferences
-        model={{ state: 'ready', releaseId: emptySummary.releaseId, summary: emptySummary }}
-      />,
-    )
-    expect(screen.getByText(/No NIH aggregate measure moved enough to list/)).toBeInTheDocument()
-    expect(screen.getAllByText(/no column changes were recorded/)).toHaveLength(2)
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
-  })
+    const unreadable = await renderScenario(SYNTHETIC_UNREADABLE)
+    expect(
+      screen.getByText(/includes a comparison summary, but it could not be read/),
+    ).toBeInTheDocument()
+    expect(unreadable.container.textContent).not.toContain('Example University')
+    unreadable.unmount()
 
-  it('does not call an unspecified reference the approved reference', () => {
-    const summary: ReviewSummary = { ...OCTOBER_FIXTURE, reference: 'unspecified' }
-    render(<ReviewDifferences model={{ state: 'ready', releaseId: summary.releaseId, summary }} />)
-    expect(screen.queryByText(/approved reference/)).not.toBeInTheDocument()
-    expect(screen.getByText(/compared with the recorded reference/)).toBeInTheDocument()
-  })
-
-  it('states invalid and missing releases without a summary table', () => {
-    const { unmount } = render(<ReviewDifferences model={{ state: 'invalid' }} />)
-    expect(screen.getByText('That release identifier is not valid.')).toBeInTheDocument()
-    unmount()
-    render(<ReviewDifferences model={{ state: 'not-found' }} />)
+    const missing = await renderScenario(SYNTHETIC_NOT_FOUND)
     expect(
       screen.getByText('No published release was found for that identifier.'),
     ).toBeInTheDocument()
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    missing.unmount()
+
+    render(<ReviewDifferences model={{ state: 'invalid' }} />)
+    expect(screen.getByText('That release identifier is not valid.')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Candidate' })).toBeNull()
+  })
+
+  it('has a reading order without focus stops and with nested headings', async () => {
+    for (const scenario of REVIEW_SCENARIOS) {
+      const { container, unmount } = await renderScenario(scenario)
+      const article = container.querySelector('article')!
+      expect(
+        article.querySelectorAll('a[href], button, input, select, textarea, [tabindex]'),
+      ).toHaveLength(0)
+      const levels = [...article.querySelectorAll('h1, h2, h3, h4')].map((heading) =>
+        Number(heading.tagName[1]),
+      )
+      expect(levels[0]).toBe(1)
+      levels
+        .slice(1)
+        .forEach((level, index) => expect(level - levels[index]).toBeLessThanOrEqual(1))
+      unmount()
+    }
+  })
+
+  it('reads in a 30-second order: candidate, reference, at a glance, then agencies', async () => {
+    const { container } = await renderScenario(REAL_CANDIDATE)
+    const headings = [...container.querySelectorAll('h2, h3')].map((heading) => heading.textContent)
+    expect(headings).toEqual(['Candidate', 'Reference', 'At a glance', 'By agency', 'NIH', 'NSF'])
   })
 })
 
@@ -98,7 +216,7 @@ describe('review route', () => {
       expect(
         await screen.findByText('No published release was found for that identifier.'),
       ).toBeInTheDocument()
-      expect(screen.queryByText(/synthetic example/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/synthetic/i)).not.toBeInTheDocument()
       expect(fetcher).toHaveBeenCalledOnce()
     } finally {
       vi.unstubAllGlobals()
