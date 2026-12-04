@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 
+from review_summary import iso_date, public_review_summary
 from termination_point_policy import POINT_POLICY
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -111,11 +112,12 @@ def reporting_week(as_of):
 
 
 def load_validated_run(analysis_dir, week):
-    """Return (report, week) after checking validation and output fingerprints."""
+    """Return the report, its exact byte digest, and week after validation."""
     report_path = analysis_dir / "run-report.json"
     if not report_path.is_file():
         raise SystemExit(f"Missing run report (use --prototype only for committed outputs): {report_path}")
-    report = json.loads(report_path.read_text())
+    report_bytes = report_path.read_bytes()
+    report = json.loads(report_bytes)
     validation = report.get("validation", {})
     if report.get("status") != "passed":
         raise SystemExit(f"Analysis report did not pass: {report_path}")
@@ -133,10 +135,13 @@ def load_validated_run(analysis_dir, week):
         path = analysis_dir / name
         if not path.is_file() or path.stat().st_size != record["bytes"] or sha256_file(path) != record["sha256"]:
             raise SystemExit(f"Analysis output changed after validation: {path}")
-    derived = reporting_week(date.fromisoformat(report["as_of"])).isoformat()
+    cutoff = iso_date(report.get("as_of"))
+    if cutoff is None:
+        raise SystemExit("Scientific run cutoff must be an ISO date")
+    derived = reporting_week(date.fromisoformat(cutoff)).isoformat()
     if week and week != derived:
         raise SystemExit(f"--week {week} does not match the run's reporting week {derived}")
-    return report, derived
+    return report, hashlib.sha256(report_bytes).hexdigest(), derived
 
 
 def load_release_validator():
@@ -174,9 +179,9 @@ def build_release(args):
             raise SystemExit("--prototype requires --week")
         analysis_report, week = None, args.week
     else:
-        analysis_report, week = load_validated_run(analysis_dir, args.week)
+        analysis_report, report_sha256, week = load_validated_run(analysis_dir, args.week)
         try:
-            public_run = validator.public_scientific_run(analysis_report, sha256_file(analysis_report_path))
+            public_run = validator.public_scientific_run(analysis_report, report_sha256)
         except validator.NotPublishable as error:
             raise SystemExit(f"{error}; refusing to build a release from {analysis_report_path}") from error
 
@@ -342,6 +347,9 @@ def build_release(args):
             },
         }
         if public_run is not None:
+            summary = public_review_summary(analysis_report, args.release_id)
+            if summary is not None:
+                manifest["review_summary"] = summary
             validator.validate_scientific_provenance(release, manifest, analysis_report_path)
         # Persist release-level coverage warnings separately from scientific validation.
         warnings = sorted(validator.validate_tile_content(release, manifest))

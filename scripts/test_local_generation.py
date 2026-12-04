@@ -979,7 +979,9 @@ class ValidatedRunTest(unittest.TestCase):
 
     def test_week_is_derived_from_as_of(self):
         with tempfile.TemporaryDirectory() as directory:
-            report, week = builder.load_validated_run(self.make_run(directory), None)
+            run = self.make_run(directory)
+            report, digest, week = builder.load_validated_run(run, None)
+            self.assertEqual(digest, builder.sha256_file(run / "run-report.json"))
             self.assertEqual(week, "2026-10-23")
 
     def test_reporting_weeks_start_on_friday(self):
@@ -1091,11 +1093,15 @@ class PublicDiagnosticsTest(unittest.TestCase):
             "as_of": "2026-10-26",
             "code": {"revision": "b" * 40, "dirty": False, "remote": SENTINEL},
             "notes": SENTINEL,
-            "comparison": {"reference_output": SENTINEL, "files": {SENTINEL: {"keys": 1}}},
+            "comparison": {
+                "reference_output": "approved-output-fixture", "files": {SENTINEL: {"keys": 1}},
+            },
             "inputs": {
                 "source-snapshot/nih_v3_terminations.csv": {"bytes": 10, "sha256": "c" * 64, "url": SENTINEL},
                 "source-snapshot/manifest.json": {"bytes": 11, "sha256": "d" * 64},
                 f"external/{SENTINEL}.csv": {"bytes": 12, "sha256": "e" * 64},
+                "source-baseline/manifest.json": {"bytes": 13, "sha256": "f" * 64},
+                "source-baseline/nih_v3_terminations.csv": {"bytes": 9, "sha256": "f" * 64},
             },
             "outputs": outputs,
             "validation": {
@@ -1113,6 +1119,11 @@ class PublicDiagnosticsTest(unittest.TestCase):
                      "unmatched_loss": 1234.56, "provisional_limit": SENTINEL},
                     {"name": "institution_name_collisions", "title": "Collisions", "status": "info",
                      "problems": [SENTINEL], "problem_count": 3},
+                    {"name": "drift_from_reference", "status": "warning", "problem_count": 1,
+                     "problems": [SENTINEL], "totals": {
+                         "nih": {"week": "2026-10-23", "current_loss": -0.02, SENTINEL: 100},
+                         "nsf": {"week": "2026-10-23", "current_loss": 0.0},
+                     }},
                 ],
             },
         }
@@ -1192,8 +1203,51 @@ class PublicDiagnosticsTest(unittest.TestCase):
                 set(manifest["sources"]["snapshot_files"]),
                 {"source-snapshot/nih_v3_terminations.csv", "source-snapshot/manifest.json"},
             )
-            # The release still validates without the private report (as the pinned daily publisher calls it).
-            self.validate(release)
+            summary = manifest["review_summary"]
+            self.assertEqual(summary["release_id"], "candidate-1")
+            self.assertEqual(summary["as_of"], "2026-10-26")
+            self.assertEqual(summary["reference"], "approved-reference")
+            self.assertEqual(summary["comparison_week"], "2026-10-23")
+            self.assertEqual(summary["changes"], [
+                {"agency": "nih", "measure": "current_loss", "change": -0.02},
+            ])
+            self.assertEqual(summary["source_files"][0]["column_change"], "added_and_removed")
+            self.assertEqual(summary["source_files"][1]["column_change"], "not_compared")
+            with self.assertRaisesRegex(RuntimeError, "requires --scientific-report"):
+                self.validate(release)
+
+    def test_no_comparison_omits_review_summary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            analysis = self.make_analysis(directory, {"comparison": None})
+            release = self.build(directory, analysis)
+            self.assertNotIn("review_summary", self.validate(release, analysis / "run-report.json"))
+            self.assertNotIn("review_summary", self.validate(release))
+
+    def test_publisher_rejects_changed_or_removed_review_summary_before_upload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            analysis = self.make_analysis(directory)
+            release = self.build(directory, analysis)
+            report = analysis / "run-report.json"
+            path = release / "manifest.json"
+            original = path.read_text()
+            args = publisher.parse_args([str(release), "--scientific-report", str(report), "--dry-run"])
+            for field, value in (
+                ("release_id", "other-candidate"), ("as_of", "2026-10-27"),
+                ("reference", "unspecified"), ("changes", []), ("unsafe", SENTINEL),
+                ("schema_version", True), (None, None),
+            ):
+                manifest = json.loads(original)
+                if field is None:
+                    del manifest["review_summary"]
+                else:
+                    manifest["review_summary"][field] = value
+                path.write_text(json.dumps(manifest))
+                with (
+                    self.subTest(field=field),
+                    patch.object(publisher.validator, "validate_tile_content", return_value=[]),
+                    self.assertRaisesRegex(RuntimeError, "Review summary differs"),
+                ):
+                    publisher.publish_release(args)
 
     def test_unpublishable_report_values_stop_the_build(self):
         bad_checks = [
@@ -1273,11 +1327,12 @@ class PublicDiagnosticsTest(unittest.TestCase):
 
     def test_manifest_sources_must_match_the_public_run(self):
         with tempfile.TemporaryDirectory() as directory:
-            release = self.build(directory, self.make_analysis(directory))
+            analysis = self.make_analysis(directory)
+            release = self.build(directory, analysis)
             manifest = json.loads((release / "manifest.json").read_text())
             manifest["sources"]["freshness"]["nih_v3_terminations.csv"]["columns_removed"] = [SENTINEL]
             with self.assertRaisesRegex(RuntimeError, "Source provenance differs"):
-                validator.validate_scientific_provenance(release, manifest)
+                validator.validate_scientific_provenance(release, manifest, analysis / "run-report.json")
 
     def test_full_run_report_in_a_release_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
