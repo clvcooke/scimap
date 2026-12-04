@@ -8,6 +8,11 @@
  * release was published without a summary, so this summary was computed locally and is not
  * published. as_of and reporting_week are copied from the published manifest.
  *
+ * Its "columns were removed" notes are not upstream column changes. That run compared the source
+ * files with the repository copies under data/, which R rewrote (an added row-index column and
+ * the notebook's derived NIH Type column). Grant Witness did not remove those columns. The
+ * producer fix, comparing with the previous upstream capture, belongs to builder integration.
+ *
  * Every other scenario is synthetic: invented ids that start with "synthetic-", round numbers,
  * and summary fields the current producer does not emit yet (named fields, per-agency weeks,
  * "not_compared" columns). They show how the page reads those fields, not real changes.
@@ -29,7 +34,7 @@ export const REAL_CANDIDATE: ReviewScenario = {
   title: 'Real candidate, November 24',
   kind: 'real-candidate',
   description:
-    'Summary computed locally by the merged producer from this release’s own run report. Not published with the release.',
+    'Summary computed locally by the merged producer from this release’s own run report. Not published with the release. Its “columns were removed” notes are not real upstream changes: the run compared with the R-rewritten repository copies (an index column and the derived NIH Type column), not an earlier Grant Witness file.',
   manifest: {
     schema_version: 1,
     release_id: REAL_CANDIDATE_ID,

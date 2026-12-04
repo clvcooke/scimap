@@ -91,6 +91,12 @@ describe('review summary reader', () => {
     )
   })
 
+  it('labels the real candidate column notes as coming from the rewritten repository baseline', () => {
+    expect(REAL_CANDIDATE.kind).toBe('real-candidate')
+    expect(REAL_CANDIDATE.description).toContain('not real upstream changes')
+    expect(REAL_CANDIDATE.description).toContain('R-rewritten repository copies')
+  })
+
   it('never calls the reference approved', () => {
     expect(referenceLabel(parsed())).toBe('The reference output recorded by the run')
     expect(referenceLabel(parsed({ reference: 'unspecified' }))).toBe(
