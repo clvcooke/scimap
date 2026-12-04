@@ -440,7 +440,7 @@ def parse_args(argv=None):
     parser.add_argument("--record", help="Upload record path (default: scripts/outputs/uploads/<release-id>-<UTC time>.json)")
     parser.add_argument(
         "--scientific-report",
-        help="The run's private run-report.json; refuse to publish unless the release was built from exactly this report",
+        help="Exact private run-report.json used to build the release; required for candidates with a review summary",
     )
     parser.add_argument("--dry-run", action="store_true")
     return parser.parse_args(argv)

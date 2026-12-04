@@ -9,6 +9,8 @@ import math
 import re
 from pathlib import Path
 
+from review_summary import public_review_summary
+
 
 def _load_tile_reader():
     path = Path(__file__).with_name("vector_tiles.py")
@@ -239,8 +241,8 @@ def validate_scientific_provenance(root, manifest, scientific_report=None):
     """Require the packaged downloads to be the exact outputs that passed science checks.
 
     The release carries only the public projection. With scientific_report (the
-    run's private run-report.json), also require that projection to be exactly
-    the one derived from that report.
+    run's private run-report.json), rederive both public projections. A release
+    carrying a review summary always requires the private report for validation.
     """
     record = manifest["artifacts"]["inputs"].get("scientific_run")
     if not record:
@@ -255,16 +257,27 @@ def validate_scientific_provenance(root, manifest, scientific_report=None):
         raise RuntimeError(f"Public scientific run is not allowlisted: {error}") from error
     if allowed != run:
         raise RuntimeError("Public scientific run contains fields outside the allowlist")
+    if scientific_report is None and "review_summary" in manifest:
+        raise RuntimeError("Review summary validation requires --scientific-report")
     if scientific_report is not None:
-        report_path = Path(scientific_report)
-        if sha256(report_path) != run["report_sha256"]:
+        report_bytes = Path(scientific_report).read_bytes()
+        if hashlib.sha256(report_bytes).hexdigest() != run["report_sha256"]:
             raise RuntimeError("Scientific run report is not the one this release was built from")
+        report = json.loads(report_bytes)
         try:
-            expected = public_scientific_run(json.loads(report_path.read_text()), run["report_sha256"])
+            expected = public_scientific_run(report, run["report_sha256"])
         except NotPublishable as error:
             raise RuntimeError(f"Scientific run report is not publishable: {error}") from error
         if expected != run:
             raise RuntimeError("Public scientific run differs from the scientific run report")
+        try:
+            summary = public_review_summary(report, manifest.get("release_id"))
+        except ValueError as error:
+            raise RuntimeError(f"Invalid review summary: {error}") from error
+        if ((summary is None and "review_summary" in manifest)
+                or json.dumps(manifest.get("review_summary"), sort_keys=True)
+                != json.dumps(summary, sort_keys=True)):
+            raise RuntimeError("Review summary differs from the scientific run report")
     validation = run["validation"]
     if (run["status"] != "passed" or validation["mode"] != "enforce"
             or validation["status"] != "passed" or validation["errors"]):
