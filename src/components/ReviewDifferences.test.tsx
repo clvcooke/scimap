@@ -86,7 +86,7 @@ describe('review differences page', () => {
   it('shows signed changes with reference and candidate totals only where provided', async () => {
     await renderScenario(SYNTHETIC_NAMED_FIELDS)
     const nih = agencyCard('NIH')
-    expect(within(nih).getByText('Reference $1B → candidate $980M')).toBeInTheDocument()
+    expect(within(nih).getByText('Reference $1.2B → candidate $1.1B')).toBeInTheDocument()
     expect(within(nih).getByText('-1.5%')).toBeInTheDocument()
     const nsf = agencyCard('NSF')
     expect(within(nsf).getByText('+2.4%')).toBeInTheDocument()

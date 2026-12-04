@@ -123,8 +123,8 @@ export const SYNTHETIC_NAMED_FIELDS = synthetic(
         agency: 'nih',
         measure: 'current_loss',
         change: -0.02,
-        previous: 1_000_000_000,
-        current: 980_000_000,
+        previous: 1_160_000_000,
+        current: 1_136_800_000,
       },
       {
         agency: 'nih',
