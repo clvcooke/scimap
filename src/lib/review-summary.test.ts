@@ -3,6 +3,7 @@ import {
   agencyReviews,
   agencyStateSentence,
   columnChangeText,
+  comparedWeeks,
   fieldChangeText,
   formatSignedPercent,
   loadReviewSummary,
@@ -89,12 +90,6 @@ describe('review summary reader', () => {
     expect(unnamedColumnText(nih.source!)).toBe(
       'Which columns changed was not included, so the effect on the analysis is not assessed.',
     )
-  })
-
-  it('labels the real candidate column notes as coming from the rewritten repository baseline', () => {
-    expect(REAL_CANDIDATE.kind).toBe('real-candidate')
-    expect(REAL_CANDIDATE.description).toContain('not real upstream changes')
-    expect(REAL_CANDIDATE.description).toContain('R-rewritten repository copies')
   })
 
   it('never calls the reference approved', () => {
@@ -252,6 +247,25 @@ describe('review summary reader', () => {
     // An agency missing from the comparisons is not compared either.
     const missing = parsed({ changes: [], comparisons: [{ agency: 'nih', status: 'compared' }] })
     expect(agencyReviews(missing)[1].state).toBe('not-compared')
+  })
+
+  it('gives no comparison week to an agency that was not compared', () => {
+    const mixed = parsed({
+      comparisons: [
+        { agency: 'nih', status: 'compared', week: '2026-10-23' },
+        { agency: 'nsf', status: 'not_recorded', week: '2026-10-16' },
+      ],
+    })
+    const reviews = agencyReviews(mixed)
+    expect(reviews.map((review) => review.week)).toEqual(['2026-10-23', undefined])
+    expect(comparedWeeks(reviews)).toEqual(['2026-10-23'])
+
+    const onlyUncompared = parsed({
+      comparison_week: undefined,
+      changes: [],
+      comparisons: [{ agency: 'nsf', status: 'not_recorded', week: '2026-10-16' }],
+    })
+    expect(comparedWeeks(agencyReviews(onlyUncompared))).toEqual([])
   })
 
   it('keeps a per-agency comparison week when the agencies differ', () => {

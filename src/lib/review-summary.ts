@@ -395,7 +395,7 @@ export function agencyReviews(summary: ReviewSummary): AgencyReview[] {
       changes,
       source: summary.sourceFiles.find((file) => file.source === agency),
     }
-    const week = comparison?.week ?? (state === 'not-compared' ? undefined : summary.comparisonWeek)
+    const week = state === 'not-compared' ? undefined : (comparison?.week ?? summary.comparisonWeek)
     if (week) review.week = week
     return review
   })
