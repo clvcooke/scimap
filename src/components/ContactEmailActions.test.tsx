@@ -23,27 +23,14 @@ describe('ContactEmailActions', () => {
     expect(address.closest('a')).toBeNull()
   })
 
-  it('offers mailto, Gmail and Outlook compose links with the address prefilled', () => {
+  it('offers a mailto link and no webmail compose links', () => {
     render(<ContactEmailActions email={EMAIL} label="General Inquiries" />)
 
     expect(screen.getByRole('link', { name: /open your email app/i })).toHaveAttribute(
       'href',
       `mailto:${EMAIL}`,
     )
-
-    const gmail = screen.getByRole('link', { name: /in gmail/i })
-    const gmailUrl = new URL(gmail.getAttribute('href') ?? '')
-    expect(gmailUrl.origin).toBe('https://mail.google.com')
-    expect(gmailUrl.searchParams.get('view')).toBe('cm')
-    expect(gmailUrl.searchParams.get('to')).toBe(EMAIL)
-    expect(gmail).toHaveAttribute('target', '_blank')
-    expect(gmail).toHaveAttribute('rel', 'noopener noreferrer')
-
-    const outlook = screen.getByRole('link', { name: /in outlook/i })
-    const outlookUrl = new URL(outlook.getAttribute('href') ?? '')
-    expect(outlookUrl.origin).toBe('https://outlook.office.com')
-    expect(outlookUrl.pathname).toBe('/mail/deeplink/compose')
-    expect(outlookUrl.searchParams.get('to')).toBe(EMAIL)
+    expect(screen.getAllByRole('link')).toHaveLength(1)
   })
 
   it('copies the address and confirms it visibly', async () => {
