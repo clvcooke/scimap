@@ -1,7 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { Mail, Newspaper, ArrowUpRight } from 'lucide-react'
+import { Mail, Newspaper } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { getPage } from '@/lib/content'
+import { ContactEmailActions } from '@/components/ContactEmailActions'
 
 export const Route = createFileRoute('/contact')({
   component: ContactPage,
@@ -41,12 +42,7 @@ function ContactPage() {
       <section className="w-full bg-white px-6 py-20 md:py-24">
         <div className="mx-auto grid max-w-5xl grid-cols-1 gap-8 md:grid-cols-2">
           {contacts.map(
-            (card: {
-              heading: string
-              icon: string
-              description: string
-              email: string
-            }) => {
+            (card: { heading: string; icon: string; description: string; email: string }) => {
               const Icon = ICONS[card.icon] ?? Mail
               const style = ICON_STYLES[card.icon] ?? ICON_STYLES.mail
               return (
@@ -57,21 +53,11 @@ function ContactPage() {
                   <div
                     className={`mb-6 flex h-14 w-14 items-center justify-center rounded-lg ${style.bg}`}
                   >
-                    <Icon className={`h-7 w-7 ${style.color}`} />
+                    <Icon className={`h-7 w-7 ${style.color}`} aria-hidden="true" />
                   </div>
-                  <h2 className="text-2xl font-bold text-brand-blue">
-                    {card.heading}
-                  </h2>
-                  <p className="mt-3 leading-relaxed text-gray-600">
-                    {card.description}
-                  </p>
-                  <a
-                    href={`mailto:${card.email}`}
-                    className="mt-6 inline-flex items-center gap-2 text-lg font-semibold text-brand-blue transition-colors hover:text-brand-blue-light"
-                  >
-                    {card.email}
-                    <ArrowUpRight className="h-5 w-5" />
-                  </a>
+                  <h2 className="text-2xl font-bold text-brand-blue">{card.heading}</h2>
+                  <p className="mt-3 leading-relaxed text-gray-600">{card.description}</p>
+                  <ContactEmailActions email={card.email} label={card.heading} />
                 </div>
               )
             },
