@@ -1,0 +1,187 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import example from '@/lib/review-grant-diff.fixture.json'
+import { loadReviewSummary } from '@/lib/review-summary'
+import { REAL_CANDIDATE } from '@/lib/review-summary.fixture'
+import { ReviewDifferences } from './ReviewDifferences'
+
+afterEach(cleanup)
+
+async function review(grant_diff: unknown, id = example.candidate_release_id) {
+  const manifest = {
+    ...(id === REAL_CANDIDATE.id ? REAL_CANDIDATE.manifest : {}),
+    release_id: id,
+    grant_diff,
+  }
+  const fetcher = vi.fn(async () => new Response(JSON.stringify(manifest)))
+  render(<ReviewDifferences model={await loadReviewSummary(id, fetcher)} />)
+  expect(fetcher).toHaveBeenCalledTimes(1)
+  expect(fetcher).toHaveBeenCalledWith(
+    `https://data.scienceimpacts.org/terminations/releases/${id}/manifest.json`,
+    expect.objectContaining({ credentials: 'omit' }),
+  )
+}
+
+it('renders the producer example as one restoration with exact release IDs, totals and field values', async () => {
+  await review(example)
+  const totals = within(screen.getByRole('region', { name: 'Grant counts and funding losses' }))
+  expect(totals.getByText('synthetic-before')).toBeInTheDocument()
+  expect(totals.getByText('synthetic-after')).toBeInTheDocument()
+  expect(totals.getByText(/leaves Current but stays in Cumulative/)).toBeInTheDocument()
+  const rows = totals
+    .getAllByRole('row')
+    .map((row) => Array.from(row.querySelectorAll('th, td'), (cell) => cell.textContent))
+  expect(rows.slice(1, 6)).toEqual([
+    ['All agencies'],
+    ['Current grants', '1', '0', '-1'],
+    ['Current funding loss', '$120', '$0', '-$120'],
+    ['Cumulative grants', '1', '1', '0'],
+    ['Cumulative funding loss', '$120', '$120', '$0'],
+  ])
+  expect(screen.getByRole('button', { name: 'Modifications (1)' })).toBeInTheDocument()
+  const grant = within(screen.getByRole('row', { name: /NIH DEMO-001 Example University/ }))
+  expect(grant.getByText('Before: terminated')).toBeInTheDocument()
+  expect(grant.getByText('After: reinstated')).toBeInTheDocument()
+  expect(grant.getByText('After: 2026-12-09')).toBeInTheDocument()
+})
+
+it('puts deletions first and counts matching IDs at different agencies separately', async () => {
+  const grant = example.grants[0]
+  const amount = { grants: 1, dollars: '120.01' }
+  const added = { current: amount, cumulative: amount }
+  await review({
+    ...example,
+    totals: {
+      before: example.totals.before,
+      after: { NIH: example.totals.before.NSF, NSF: added, combined: added },
+    },
+    counts: { deletions: 1, insertions: 1, modifications: 0 },
+    grants: [
+      {
+        ...grant,
+        category: 'insertion',
+        agency: 'NSF',
+        before: null,
+        after: { ...grant.before, current_dollars: '120.01', cumulative_dollars: '120.01' },
+        records: [
+          {
+            identity: { date_status: 'termination_date' },
+            changes: [
+              { field: 'date', before: null, after: '2026-12-08', delta: null },
+              { field: 'status', before: null, after: 'terminated', delta: null },
+              { field: 'total_loss', before: null, after: '120.01', delta: null },
+              { field: 'org_name', before: null, after: 'Example University', delta: null },
+            ],
+          },
+        ],
+      },
+      {
+        ...grant,
+        category: 'deletion',
+        after: null,
+        records: [
+          {
+            identity: { subgrant_id: 'A' },
+            changes: [
+              { field: 'full_award_number', before: 'DEMO-001-A', after: null, delta: null },
+              { field: 'date_reinstated', before: null, after: null, delta: null },
+              { field: 'current_loss', before: '120.00', after: null, delta: null },
+            ],
+          },
+        ],
+      },
+    ],
+  })
+  expect(screen.getByRole('button', { name: 'Insertions (1)' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Deletions (1)' })).toBeInTheDocument()
+  expect(screen.getAllByText('+$0.01')).toHaveLength(2)
+  const [, deleted, inserted] = within(
+    screen.getByRole('table', { name: 'Changed grants' }),
+  ).getAllByRole('row')
+  expect(deleted).toHaveTextContent('NIH DEMO-001')
+  expect(deleted).toHaveTextContent('Before: $120')
+  expect(deleted).toHaveTextContent('Subgrant A')
+  expect(deleted).toHaveTextContent('Before: DEMO-001-A')
+  expect(deleted).toHaveTextContent('Before: Not recorded')
+  expect(inserted).toHaveTextContent('NSF DEMO-001')
+  expect(inserted).toHaveTextContent('Termination event')
+  expect(inserted).toHaveTextContent('After: 2026-12-08')
+  expect(inserted).toHaveTextContent('After: $120.01')
+})
+
+it('keeps missing dollar amounts distinct from zero in totals and grant details', async () => {
+  const grant = example.grants[0]
+  const before = example.totals.before
+  const missing = { ...before.NIH, current: { grants: 1, dollars: null } }
+  await review({
+    ...example,
+    totals: { ...example.totals, before: { ...before, NIH: missing, combined: missing } },
+    grants: [{ ...grant, before: { ...grant.before, current_dollars: null } }],
+  })
+  expect(
+    screen.getAllByRole('row', { name: 'Current funding loss Unavailable $0 Unavailable' }),
+  ).toHaveLength(2)
+  expect(screen.getByText('After: $0').closest('li')).toHaveTextContent('Before: Not recorded')
+})
+
+it('shows a finished empty comparison as zero', async () => {
+  await review({
+    ...example,
+    totals: { ...example.totals, before: example.totals.after },
+    counts: { ...example.counts, modifications: 0 },
+    grants: [],
+  })
+  expect(screen.getByRole('button', { name: 'Deletions (0)' })).toBeInTheDocument()
+  expect(screen.getByText(/No grant changes were found/)).toBeInTheDocument()
+})
+
+it('keeps known candidate totals without turning a missing baseline into zero', async () => {
+  await review({
+    ...example,
+    baseline_release_id: null,
+    totals: { before: null, after: { ...example.totals.after, combined: null, NSF: null } },
+    status: 'not_available',
+    reason: 'public_baseline_unavailable',
+    counts: null,
+    grants: null,
+  })
+  expect(screen.getByText(/grant-level comparison is unavailable/)).toBeInTheDocument()
+  expect(
+    screen.getAllByRole('row', { name: 'Current grants Unavailable 0 Unavailable' }),
+  ).toHaveLength(1)
+  expect(
+    screen.getAllByRole('row', { name: 'Current grants Unavailable Unavailable Unavailable' }),
+  ).toHaveLength(2)
+  expect(screen.queryByRole('button', { name: /Deletions/ })).toBeNull()
+})
+
+it.each([
+  { candidate_release_id: 'wrong' },
+  {
+    grants: [
+      {
+        ...example.grants[0],
+        records: [
+          {
+            identity: { subgrant_id: null },
+            changes: [{ field: 'internal_note', before: null, after: 'not public' }],
+          },
+        ],
+      },
+    ],
+  },
+  { counts: { ...example.counts, modifications: 2 } },
+  {
+    grants: [...example.grants, ...example.grants],
+    counts: { ...example.counts, modifications: 2 },
+  },
+  { totals: { before: null, after: null } },
+])('rejects an invalid comparison independently of the original summary ($#)', async (payload) => {
+  await review(
+    { ...example, candidate_release_id: REAL_CANDIDATE.id, ...payload },
+    REAL_CANDIDATE.id,
+  )
+  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'At a glance' })).toBeInTheDocument()
+  expect(screen.queryByText(/DEMO-001/)).toBeNull()
+})

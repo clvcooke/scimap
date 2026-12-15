@@ -1,4 +1,5 @@
 import { formatCurrency, formatMetricValue } from '@/lib/constants'
+import { parseGrantDiff, type GrantDiffLoad } from '@/lib/review-grant-diff'
 
 /** Public origin used by the termination release loader. This page reads one manifest and does not select a release. */
 export const RELEASE_DATA_ROOT = 'https://data.scienceimpacts.org/terminations/releases/'
@@ -134,20 +135,19 @@ export interface CandidateContext {
 }
 
 export type ReviewLoad =
-  | { state: 'invalid' }
-  | { state: 'not-found' }
-  | { state: 'unavailable'; releaseId: string }
-  | { state: 'unreadable'; releaseId: string }
-  | { state: 'error' }
-  | { state: 'ready'; releaseId: string; summary: ReviewSummary; candidate: CandidateContext }
+  | { state: 'invalid' | 'not-found' | 'error' }
+  | ({ releaseId: string; grantDiff?: GrantDiffLoad } & (
+      | { state: 'unavailable' | 'unreadable' }
+      | { state: 'ready'; summary: ReviewSummary; candidate: CandidateContext }
+    ))
 
 const MEASURE_LABELS: Record<ReviewMeasure, string> = {
-  current_loss: 'current loss',
+  current_loss: 'current funding loss',
   current_econ_loss: 'current economic impact',
   current_job_loss: 'current job loss',
-  overall_loss: 'overall loss',
-  overall_econ_loss: 'overall economic impact',
-  overall_job_loss: 'overall job loss',
+  overall_loss: 'cumulative funding loss',
+  overall_econ_loss: 'cumulative economic impact',
+  overall_job_loss: 'cumulative job loss',
 }
 
 const MONTHS = [
@@ -518,16 +518,21 @@ export async function loadReviewSummary(
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { state: 'error' }
   const manifest = body as Record<string, unknown>
   if (manifest.release_id !== releaseId) return { state: 'error' }
-  if (!('review_summary' in manifest)) return { state: 'unavailable', releaseId }
+  const release: { releaseId: string; grantDiff?: GrantDiffLoad } = { releaseId }
+  if ('grant_diff' in manifest) {
+    const diff = parseGrantDiff(manifest.grant_diff, releaseId)
+    release.grantDiff = diff ? { state: 'ready', diff } : { state: 'unreadable' }
+  }
+  if (!('review_summary' in manifest)) return { state: 'unavailable', ...release }
   const summary = parseReviewSummary(manifest.review_summary, releaseId)
-  if (!summary) return { state: 'unreadable', releaseId }
+  if (!summary) return { state: 'unreadable', ...release }
   const candidate: CandidateContext = {}
   const asOf = isoDate(manifest.as_of)
   const reportingWeek = isoDate(manifest.reporting_week)
   // A summary built from another run's report would carry that run's cutoff.
-  if (asOf && summary.asOf && asOf !== summary.asOf) return { state: 'unreadable', releaseId }
+  if (asOf && summary.asOf && asOf !== summary.asOf) return { state: 'unreadable', ...release }
   const cutoff = asOf ?? summary.asOf
   if (cutoff) candidate.asOf = cutoff
   if (reportingWeek) candidate.reportingWeek = reportingWeek
-  return { state: 'ready', releaseId, summary, candidate }
+  return { state: 'ready', ...release, summary, candidate }
 }

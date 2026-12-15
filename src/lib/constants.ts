@@ -64,7 +64,15 @@ const COMPACT_USD = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 1,
 })
 
-export function formatCurrency(value: number): string {
+const EXACT_USD = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 2,
+  minimumFractionDigits: 0,
+})
+
+export function formatCurrency(value: number, precision?: 'exact'): string {
+  if (precision === 'exact') return EXACT_USD.format(value)
   if (value === 0) return '$0'
   if (Math.abs(value) < 1_000) return '<$1K'
   return COMPACT_USD.format(value)
@@ -75,7 +83,10 @@ const COMPACT_NUM = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 0,
 })
 
-export function formatNumber(value: number): string {
+const EXACT_NUM = new Intl.NumberFormat('en-US')
+
+export function formatNumber(value: number, precision?: 'exact'): string {
+  if (precision === 'exact') return EXACT_NUM.format(value)
   if (value >= 0 && value < 10) return '<10'
   return COMPACT_NUM.format(value)
 }

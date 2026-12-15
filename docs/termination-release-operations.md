@@ -43,6 +43,18 @@ normal selection path. JSON artifact hashes are still checked against that
 manifest, and tile and download URLs stay in that release. An invalid, missing
 or corrupt release shows an error rather than falling back to another dataset.
 
+### Review grant differences
+
+Open `/review/<release-id>` with the exact candidate ID. Check the **Before** and **After**
+release IDs above the grant totals before comparing them. Current covers grants still disrupted;
+Cumulative also includes previously disrupted grants that were restored. A deletion is a grant
+missing from the newer dataset, not a restoration. Check deletions first, then use the change type
+filters or search by grant ID, agency or institution. Counts are of grants, not changed fields.
+
+A release without grant-level comparison data is not evidence of zero changes. The older
+aggregate comparison and source checks are still shown when present. The review page does not
+approve or select a release.
+
 ### One-time Cloudflare Pages setup
 
 1. In the `scimap` Pages project's Git branch controls, allow preview builds for
