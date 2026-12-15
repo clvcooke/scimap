@@ -346,7 +346,11 @@ function readGrant(value: unknown): GrantChange | undefined {
     if (kind === 'modification') {
       record.fields = record.fields.filter((field) => field.before !== field.after)
       if (!record.fields.length) continue
-    } else if (!record.fields.length) return undefined
+    } else {
+      const absent = kind === 'insertion' ? 'before' : 'after'
+      if (!record.fields.length || record.fields.some((field) => field[absent] !== null))
+        return undefined
+    }
     records.push(record)
   }
   const fields = snapshotFields(before, after)

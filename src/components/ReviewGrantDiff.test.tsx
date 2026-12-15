@@ -565,6 +565,36 @@ it('keeps unchanged grants and their funding in the displayed release totals', a
   )
 })
 
+it.each([
+  ['NIH', 'insertion'],
+  ['NIH', 'deletion'],
+  ['NSF', 'insertion'],
+  ['NSF', 'deletion'],
+])('rejects %s %s records with values on the absent side', async (agency, category) => {
+  const insertion = category === 'insertion'
+  const present = { ...emptySide, [agency]: one, combined: one }
+  const event = {
+    identity: { date_status: 'termination_date' },
+    changes: [{ field: 'total_loss', before: '0.00', after: '120.00' }],
+  }
+  await review({
+    ...example,
+    totals: insertion ? { before: emptySide, after: present } : { before: present, after: emptySide },
+    counts: { modifications: 0, insertions: insertion ? 1 : 0, deletions: insertion ? 0 : 1 },
+    grants: [
+      {
+        ...restoration,
+        agency,
+        category,
+        before: insertion ? null : restoration.before,
+        after: insertion ? restoration.before : null,
+        records: agency === 'NIH' ? restoration.records : [event],
+      },
+    ],
+  })
+  expectUnavailable()
+})
+
 it('accepts totals that are not the sum of the changed grants', async () => {
   const before = { grants: 3, dollars: '300.00' }
   const after = { grants: 1, dollars: '180.01' }
@@ -578,7 +608,17 @@ it('accepts totals that are not the sum of the changed grants', async () => {
     ...example,
     totals: { before: side(before), after: side(after) },
     counts: { modifications: 0, insertions: 0, deletions: 1 },
-    grants: [{ ...restoration, category: 'deletion', after: null }],
+    grants: [
+      {
+        ...restoration,
+        category: 'deletion',
+        after: null,
+        records: ['A', 'B'].map((subgrant_id) => ({
+          identity: { subgrant_id },
+          changes: [{ field: 'current_loss', before: '60.00', after: null }],
+        })),
+      },
+    ],
   })
   expect(screen.getByText('Deletions (1)')).toBeInTheDocument()
   expect(screen.getAllByRole('row', { name: 'Current grants 3 1 -2' })).toHaveLength(2)
