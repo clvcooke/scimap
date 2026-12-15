@@ -380,14 +380,17 @@ export function parseGrantDiff(value: unknown, releaseId: string): GrantDiff | u
     for (const agency of AGENCIES) {
       const previous = remaining.before[agency]
       const next = remaining.after[agency]
+      remaining.before[agency] ??= next
       if (!previous || !next) continue
       for (const scope of SCOPES) {
         const a = previous[scope]
         const b = next[scope]
         if (a.grants !== b.grants) return undefined
         if (a.cents !== null && b.cents !== null && a.cents !== b.cents) return undefined
+        a.cents ??= b.cents
       }
     }
+    if (!validSide(remaining.before)) return undefined
   } else if (
     raw.status !== 'not_available' ||
     !text(raw.reason) ||

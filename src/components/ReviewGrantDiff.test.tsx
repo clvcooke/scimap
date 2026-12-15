@@ -218,6 +218,52 @@ const emptySide = { NIH: zero, NSF: zero, combined: zero }
 const unknownSide = { NIH: null, NSF: null, combined: null }
 const one = example.totals.before.NIH
 
+const nihOnly = { NIH: one, NSF: null, combined: one }
+const nsfOnly = { NIH: null, NSF: one, combined: one }
+const unknownFunding = { grants: 1, dollars: null }
+const extraCent = { grants: 1, dollars: '120.01' }
+
+it.each([
+  { before: nihOnly, after: nsfOnly },
+  { before: nsfOnly, after: nihOnly },
+  {
+    before: { ...nihOnly, combined: null },
+    after: { ...unknownSide, combined: example.totals.after.combined },
+  },
+  {
+    before: { ...unknownSide, combined: zero },
+    after: { ...unknownSide, NSF: example.totals.after.NIH },
+  },
+  {
+    before: { ...nihOnly, NIH: { ...one, current: unknownFunding } },
+    after: { ...unknownSide, NIH: { ...one, current: extraCent } },
+  },
+  {
+    before: { ...unknownSide, combined: { ...one, cumulative: extraCent } },
+    after: { ...nsfOnly, combined: { ...one, cumulative: unknownFunding } },
+  },
+])('rejects incompatible unchanged grants split across partial releases ($#)', async (totals) => {
+  await review({ ...example, totals, counts: { ...example.counts, modifications: 0 }, grants: [] })
+  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+  expect(screen.queryByText(/No grant changes were found/)).toBeNull()
+})
+
+it('validates compatible partial releases without filling missing agency values', async () => {
+  await review({
+    ...example,
+    totals: { before: nihOnly, after: { ...unknownSide, NSF: zero } },
+    counts: { ...example.counts, modifications: 0 },
+    grants: [],
+  })
+  expect(screen.getByText(/No grant changes were found/)).toBeInTheDocument()
+  expect(
+    screen.getAllByRole('row', { name: 'Current grants 1 Unavailable Unavailable' }),
+  ).toHaveLength(2)
+  expect(
+    screen.getByRole('row', { name: 'Current grants Unavailable 0 Unavailable' }),
+  ).toBeInTheDocument()
+})
+
 it.each([
   { NIH: one, NSF: null, combined: zero },
   { NIH: null, NSF: example.totals.after.NIH, combined: one },
