@@ -373,7 +373,7 @@ it.each([
   ...(['current', 'cumulative'] as const).flatMap((scope) => {
     const partial = { ...unknownSide, NIH: { ...one, [scope]: { grants: 1, dollars: '120.02' } } }
     const combined = { ...unknownSide, combined: one }
-    return [[partial, combined], [combined, partial]]
+    return [[partial, combined], [combined, partial]] satisfies [unknown, unknown][]
   }),
 ])('warns when partial totals cannot describe one unchanged release ($#)', async (before, after) => {
   await review({

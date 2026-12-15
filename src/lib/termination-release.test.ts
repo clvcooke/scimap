@@ -1,4 +1,3 @@
-import { webcrypto } from 'node:crypto'
 import { describe, it, expect, vi } from 'vitest'
 import {
   loadTerminationRelease,
@@ -7,7 +6,6 @@ import {
 } from './termination-release'
 import POINT_POLICY from './termination-point-policy.json'
 
-Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true })
 async function hash(text: string) {
   return Array.from(
     new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))),
