@@ -146,12 +146,9 @@ function readSide(value: unknown): TotalSide | null | undefined {
   return validSide(result) ? result : undefined
 }
 
-/** Each total is rounded to cents separately, so combined dollars may be one cent off the agency sum. */
-function validSide({ combined, NIH, NSF }: TotalSide) {
-  if (!validTotals(combined) || !validTotals(NIH) || !validTotals(NSF)) return false
-  if (!combined || (!NIH && !NSF)) return true
+function remainder(combined: Totals, ...agencies: (Totals | null)[]) {
   const remaining = structuredClone(combined)
-  for (const agency of [NIH, NSF]) {
+  for (const agency of agencies) {
     if (!agency) continue
     for (const scope of SCOPES) {
       const total = remaining[scope]
@@ -161,6 +158,14 @@ function validSide({ combined, NIH, NSF }: TotalSide) {
       total.cents = total.cents === null || cents === null ? null : total.cents - cents
     }
   }
+  return remaining
+}
+
+/** Each total is rounded to cents separately, so combined dollars may be one cent off the agency sum. */
+function validSide({ combined, NIH, NSF }: TotalSide) {
+  if (!validTotals(combined) || !validTotals(NIH) || !validTotals(NSF)) return false
+  if (!combined || (!NIH && !NSF)) return true
+  const remaining = remainder(combined, NIH, NSF)
   return validTotals(remaining, 1) && (!NIH || !NSF || remaining.cumulative.grants === 0)
 }
 
@@ -169,30 +174,35 @@ function totalWarnings(
   after: TotalSide,
   changes: GrantChange[],
 ): GrantDiff['totalWarnings'] {
-  const warnings: GrantDiff['totalWarnings'] = []
   const shared = structuredClone(before)
   for (const agency of AGENCIES) {
+    const key = agency === 'NIH' ? 'nih' : agency === 'NSF' ? 'nsf' : 'overall'
+    if (changes.length && (key === 'overall' || changes.some((row) => row.agency === key))) continue
+    const warning = changes.length ? key : 'overall'
     const left = shared[agency]
     const right = after[agency]
     if (!left || !right) {
       shared[agency] = left ?? right
-      continue
-    }
-    for (const scope of SCOPES) {
-      const a = left[scope]
-      const b = right[scope]
-      if (a.grants !== b.grants || (a.cents !== null && b.cents !== null && a.cents !== b.cents)) {
-        if (!changes.length) return ['overall']
-        if (agency !== 'combined') {
-          const key = agency === 'NIH' ? 'nih' : 'nsf'
-          if (!changes.some((row) => row.agency === key)) warnings.push(key)
-        }
-        break
+    } else {
+      for (const scope of SCOPES) {
+        const a = left[scope]
+        const b = right[scope]
+        if (a.grants !== b.grants || (a.cents !== null && b.cents !== null && a.cents !== b.cents))
+          return [warning]
+        a.cents ??= b.cents
       }
-      a.cents ??= b.cents
+    }
+    if (!changes.length) continue
+    if (!validSide(shared) || !validSide({ ...after, [agency]: shared[agency] })) return [warning]
+    const other = agency === 'NIH' ? 'NSF' : 'NIH'
+    for (const [source, target] of [[before, after], [after, before]]) {
+      if (!source.combined || !source[other] || !target.combined) continue
+      const unlisted = remainder(source.combined, source[other])
+      const rest = remainder(target.combined, target[other], unlisted)
+      if (!validTotals(rest, 2) || (target[other] && rest.cumulative.grants !== 0)) return [warning]
     }
   }
-  return !changes.length && !validSide(shared) ? ['overall'] : warnings
+  return !changes.length && !validSide(shared) ? ['overall'] : []
 }
 
 function changeAmount(

@@ -310,6 +310,61 @@ const one = example.totals.before.NIH
 const nihOnly = { NIH: one, NSF: null, combined: one }
 
 const nsfOnly = { NIH: null, NSF: one, combined: one }
+const twoGrants = { grants: 2, dollars: '240.00' }
+const partialRestoration = {
+  NIH: example.totals.after.NIH,
+  NSF: null,
+  combined: { current: one.current, cumulative: twoGrants },
+}
+
+it.each([
+  [
+    { NIH: one, NSF: example.totals.after.NIH, combined: partialRestoration.combined },
+    partialRestoration,
+  ],
+  [example.totals.before, partialRestoration],
+  [partialRestoration, example.totals.before],
+  [nihOnly, partialRestoration],
+  [partialRestoration, nihOnly],
+  [example.totals.before, { ...nihOnly, combined: partialRestoration.combined }],
+])('warns when partial totals require an unlisted NSF grant change ($#)', async (before, after) => {
+  await review({ ...example, totals: { before, after } })
+  expect(screen.getByText(/^NSF totals changed/)).toBeInTheDocument()
+  expect(screen.queryByText(/^NIH totals changed/)).toBeNull()
+  expect(screen.getByRole('rowheader', { name: /NIH DEMO-001/ })).toBeInTheDocument()
+})
+
+it.each(['current', 'cumulative'] as const)(
+  'checks unlisted NIH %s cents against the combined total without filling missing amounts',
+  async (scope) => {
+    const before = { NIH: one, NSF: one, combined: { current: twoGrants, cumulative: twoGrants } }
+    const after = {
+      ...before,
+      NIH: null,
+      combined: { ...before.combined, [scope]: { grants: 2, dollars: '240.02' } },
+    }
+    await review({
+      ...example,
+      totals: { before, after },
+      grants: [{ ...restoration, agency: 'NSF', records: [] }],
+    })
+    expect(screen.getByText(/^NIH totals changed/)).toBeInTheDocument()
+    expect(
+      screen.getByRole('row', { name: /Current grants 1 Unavailable Unavailable/ }),
+    ).toBeInTheDocument()
+  },
+)
+
+it('allows an unchanged unlisted agency within the rounding tolerance of both releases', async () => {
+  const before = { ...nihOnly, combined: { current: twoGrants, cumulative: twoGrants } }
+  const after = {
+    ...before,
+    combined: { ...before.combined, current: { grants: 2, dollars: '240.02' } },
+  }
+  await review({ ...example, totals: { before, after } })
+  expect(screen.getByText('Modifications (1)')).toBeInTheDocument()
+  expect(screen.queryByText(/totals changed/i)).toBeNull()
+})
 
 it.each([
   [nihOnly, nsfOnly],
