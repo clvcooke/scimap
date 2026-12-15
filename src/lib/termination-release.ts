@@ -82,7 +82,7 @@ export async function verifiedJson(
   signal?: AbortSignal,
 ): Promise<unknown> {
   if (!HASH.test(hash)) throw new Error('Missing release checksum')
-  const bytes = await fetchBytes(url, fetcher, signal)
+  const bytes = new Uint8Array(await fetchBytes(url, fetcher, signal))
   const actual = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (n) =>
     n.toString(16).padStart(2, '0'),
   ).join('')
