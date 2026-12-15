@@ -42,7 +42,7 @@ describe('review differences page', () => {
   it('shows the real candidate with its dates kept apart from the reference week', async () => {
     const { container } = await renderScenario(REAL_CANDIDATE)
     expect(screen.getByText(/only includes the older comparison summary/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Deletions/ })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Grant changes' })).toBeNull()
     const candidate = screen.getByRole('region', { name: 'Candidate' })
     expect(within(candidate).getByText(REAL_CANDIDATE.id)).toBeInTheDocument()
     expect(within(candidate).getByText('November 24, 2026')).toBeInTheDocument()

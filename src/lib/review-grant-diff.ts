@@ -3,7 +3,8 @@ import { isTerminationReleaseId } from '@/lib/termination-release'
 import type { ReviewAgency } from './review-summary'
 
 const AGENCIES = ['combined', 'NIH', 'NSF'] as const
-const CATEGORIES = ['deletion', 'modification', 'insertion'] as const
+const SCOPES = ['current', 'cumulative'] as const
+export const CATEGORIES = ['deletion', 'modification', 'insertion'] as const
 export type GrantChangeKind = (typeof CATEGORIES)[number]
 type FieldValue = string | number | boolean | null
 
@@ -144,8 +145,18 @@ function readSide(value: unknown): TotalSide | null | undefined {
   const NSF = readTotals(side?.NSF)
   if (combined === undefined || NIH === undefined || NSF === undefined) return undefined
   if (combined && NIH && NSF) {
-    for (const scope of ['current', 'cumulative'] as const) {
-      if (combined[scope].grants !== NIH[scope].grants + NSF[scope].grants) return undefined
+    for (const scope of SCOPES) {
+      const total = combined[scope]
+      const nih = NIH[scope]
+      const nsf = NSF[scope]
+      if (total.grants !== nih.grants + nsf.grants) return undefined
+      if (
+        total.cents !== null &&
+        nih.cents !== null &&
+        nsf.cents !== null &&
+        total.cents !== nih.cents + nsf.cents
+      )
+        return undefined
     }
   }
   return { combined, NIH, NSF }
@@ -182,15 +193,19 @@ function readSnapshot(value: unknown): Snapshot | null | undefined {
     institutions: row.institutions,
     current: row.current,
     cumulative: row.cumulative,
-    current_dollars: current === null ? null : current / 100,
-    cumulative_dollars: cumulative === null ? null : cumulative / 100,
+    current_dollars: current,
+    cumulative_dollars: cumulative,
   }
 }
 
 function snapshotFields(before: Snapshot | null, after: Snapshot | null): GrantFieldChange[] {
   return SNAPSHOT_FIELDS.flatMap(([name, label]) => {
-    const read = (row: Snapshot | null) =>
-      row && (name === 'institutions' ? row.institutions.join('; ') : row[name])
+    const read = (row: Snapshot | null) => {
+      if (!row) return null
+      if (name === 'institutions') return row.institutions.join('; ')
+      const value = row[name]
+      return typeof value === 'number' ? value / 100 : value
+    }
     const oldValue = read(before)
     const newValue = read(after)
     return before && after && oldValue === newValue
@@ -214,10 +229,15 @@ function readFieldValue(value: unknown, currency: boolean): FieldValue | undefin
   return undefined
 }
 
-function readRecord(value: unknown, agency: ReviewAgency): GrantRecord | undefined {
+function readRecord(
+  value: unknown,
+  agency: ReviewAgency,
+  kind: GrantChangeKind,
+): GrantRecord | undefined {
   const raw = object(value)
   const identity = object(raw?.identity)
   if (!raw || !identity || !Array.isArray(raw.changes)) return undefined
+  if (!raw.changes.length) return undefined
   const fields: GrantFieldChange[] = []
   for (const item of raw.changes) {
     const change = object(item)
@@ -233,6 +253,7 @@ function readRecord(value: unknown, agency: ReviewAgency): GrantRecord | undefin
     const before = readFieldValue(change.before, currency)
     const after = readFieldValue(change.after, currency)
     if (before === undefined || after === undefined) return undefined
+    if (kind === 'modification' && before === after) return undefined
     fields.push({ name, label: PUBLIC_RECORD_FIELDS[agency][name], before, after, currency })
   }
   if (agency === 'nih') {
@@ -246,7 +267,11 @@ function readRecord(value: unknown, agency: ReviewAgency): GrantRecord | undefin
   return undefined
 }
 
-function readGrant(value: unknown): GrantChange | undefined {
+function emptyTotals(): Totals {
+  return { current: { grants: 0, cents: 0 }, cumulative: { grants: 0, cents: 0 } }
+}
+
+function readGrant(value: unknown, net: Record<keyof TotalSide, Totals>): GrantChange | undefined {
   const row = object(value)
   if (
     !row ||
@@ -269,9 +294,23 @@ function readGrant(value: unknown): GrantChange | undefined {
   const agency = row.agency === 'NIH' ? 'nih' : 'nsf'
   const records: GrantRecord[] = []
   for (const value of row.records) {
-    const record = readRecord(value, agency)
+    const record = readRecord(value, agency, kind)
     if (!record) return undefined
     records.push(record)
+  }
+  const fields = snapshotFields(before, after)
+  if (!fields.length && !records.length) return undefined
+  for (const totals of [net[row.agency], net.combined]) {
+    for (const scope of SCOPES) {
+      const delta = totals[scope]
+      delta.grants += Number(after?.[scope] ?? false) - Number(before?.[scope] ?? false)
+      const previous = before ? before[`${scope}_dollars`] : 0
+      const next = after ? after[`${scope}_dollars`] : 0
+      delta.cents =
+        delta.cents === null || previous === null || next === null
+          ? null
+          : delta.cents + (next - previous)
+    }
   }
   const institutions = [
     ...new Set([...(after?.institutions ?? []), ...(before?.institutions ?? [])]),
@@ -281,7 +320,7 @@ function readGrant(value: unknown): GrantChange | undefined {
     grantId: row.grant_id,
     kind,
     institution: institutions.join('; ') || null,
-    fields: snapshotFields(before, after),
+    fields,
     records,
   }
 }
@@ -315,8 +354,9 @@ export function parseGrantDiff(value: unknown, releaseId: string): GrantDiff | u
     changes = []
     const seen = new Set<string>()
     const tally = { modification: 0, insertion: 0, deletion: 0 }
+    const net = { NIH: emptyTotals(), NSF: emptyTotals(), combined: emptyTotals() }
     for (const value of raw.grants) {
-      const grant = readGrant(value)
+      const grant = readGrant(value, net)
       if (!grant) return undefined
       const key = `${grant.agency}:${grant.grantId}`
       if (seen.has(key)) return undefined
@@ -325,6 +365,22 @@ export function parseGrantDiff(value: unknown, releaseId: string): GrantDiff | u
       changes.push(grant)
     }
     if (CATEGORIES.some((kind) => tally[kind] !== counts[`${kind}s`])) return undefined
+    for (const agency of AGENCIES) {
+      for (const scope of SCOPES) {
+        const previous = before[agency]?.[scope]
+        const next = after[agency]?.[scope]
+        if (!previous || !next) continue
+        const delta = net[agency][scope]
+        if (next.grants - previous.grants !== delta.grants) return undefined
+        if (
+          previous.cents !== null &&
+          next.cents !== null &&
+          delta.cents !== null &&
+          next.cents - previous.cents !== delta.cents
+        )
+          return undefined
+      }
+    }
   } else if (
     raw.status !== 'not_available' ||
     !text(raw.reason) ||

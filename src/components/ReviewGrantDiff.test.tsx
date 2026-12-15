@@ -38,7 +38,7 @@ it('renders the producer example as one restoration with exact release IDs, tota
     ['Cumulative grants', '1', '1', '0'],
     ['Cumulative funding loss', '$120', '$120', '$0'],
   ])
-  expect(screen.getByRole('button', { name: 'Modifications (1)' })).toBeInTheDocument()
+  expect(screen.getByText('Modifications (1)')).toBeInTheDocument()
   const grant = within(screen.getByRole('row', { name: /NIH DEMO-001 Example University/ }))
   expect(grant.getByText('Before: terminated')).toBeInTheDocument()
   expect(grant.getByText('After: reinstated')).toBeInTheDocument()
@@ -92,8 +92,8 @@ it('puts deletions first and counts matching IDs at different agencies separatel
       },
     ],
   })
-  expect(screen.getByRole('button', { name: 'Insertions (1)' })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Deletions (1)' })).toBeInTheDocument()
+  expect(screen.getByText('Insertions (1)')).toBeInTheDocument()
+  expect(screen.getByText('Deletions (1)')).toBeInTheDocument()
   expect(screen.getAllByText('+$0.01')).toHaveLength(2)
   const [, deleted, inserted] = within(
     screen.getByRole('table', { name: 'Changed grants' }),
@@ -131,7 +131,7 @@ it('shows a finished empty comparison as zero', async () => {
     counts: { ...example.counts, modifications: 0 },
     grants: [],
   })
-  expect(screen.getByRole('button', { name: 'Deletions (0)' })).toBeInTheDocument()
+  expect(screen.getByText('Deletions (0)')).toBeInTheDocument()
   expect(screen.getByText(/No grant changes were found/)).toBeInTheDocument()
 })
 
@@ -152,10 +152,47 @@ it('keeps known candidate totals without turning a missing baseline into zero', 
   expect(
     screen.getAllByRole('row', { name: 'Current grants Unavailable Unavailable Unavailable' }),
   ).toHaveLength(2)
-  expect(screen.queryByRole('button', { name: /Deletions/ })).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Grant changes' })).toBeNull()
+})
+
+const restoration = example.grants[0]
+const unchanged = { before: example.totals.before, after: example.totals.before }
+
+it('shows a record-only modification even when grant totals stay fixed', async () => {
+  await review({
+    ...example,
+    totals: unchanged,
+    grants: [{ ...restoration, after: restoration.before }],
+  })
+  expect(screen.getByText('After: reinstated')).toBeInTheDocument()
 })
 
 it.each([
+  { records: [] },
+  { records: [{ identity: { subgrant_id: null }, changes: [] }] },
+  {
+    records: [
+      {
+        identity: { subgrant_id: null },
+        changes: [{ field: 'current_status', before: 'terminated', after: 'terminated' }],
+      },
+    ],
+  },
+])('rejects a no-op modification with unchanged restoration totals ($#)', async ({ records }) => {
+  await review({
+    ...example,
+    totals: unchanged,
+    grants: [{ ...restoration, after: restoration.before, records }],
+  })
+  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+})
+
+it.each([
+  { grants: [], counts: { ...example.counts, modifications: 0 } },
+  { grants: [{ ...restoration, after: { ...restoration.after, current_dollars: '0.01' } }] },
+  { grants: [{ ...restoration, after: { ...restoration.after, cumulative_dollars: '0.00' } }] },
+  { grants: [{ ...restoration, after: { ...restoration.after, cumulative: false } }] },
+  { grants: [{ ...restoration, agency: 'NSF', records: [] }] },
   { candidate_release_id: 'wrong' },
   {
     grants: [
@@ -184,4 +221,13 @@ it.each([
   expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
   expect(screen.getByRole('region', { name: 'At a glance' })).toBeInTheDocument()
   expect(screen.queryByText(/DEMO-001/)).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Grant counts and funding losses' })).toBeNull()
+})
+
+it('rejects combined totals a cent high on both sides despite a correct net change', async () => {
+  const totals = structuredClone(example.totals)
+  totals.before.combined.current.dollars = '120.01'
+  totals.after.combined.current.dollars = '0.01'
+  await review({ ...example, totals })
+  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
 })

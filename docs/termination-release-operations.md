@@ -48,8 +48,13 @@ or corrupt release shows an error rather than falling back to another dataset.
 Open `/review/<release-id>` with the exact candidate ID. Check the **Before** and **After**
 release IDs above the grant totals before comparing them. Current covers grants still disrupted;
 Cumulative also includes previously disrupted grants that were restored. A deletion is a grant
-missing from the newer dataset, not a restoration. Check deletions first, then use the change type
-filters or search by grant ID, agency or institution. Counts are of grants, not changed fields.
+missing from the newer dataset, not a restoration. The table lists deletions first, then modifications
+and insertions. Use **Next page** and **Previous page** to review all grant IDs. Counts are of
+grants, not changed fields.
+
+The page checks Current and Cumulative counts and known dollar amounts against the changed
+grants for NIH, NSF and both agencies combined. Unknown amounts are not zero. Contradictory
+totals or modifications without a snapshot or record change make the comparison unreadable.
 
 A release without grant-level comparison data is not evidence of zero changes. The older
 aggregate comparison and source checks are still shown when present. The review page does not
