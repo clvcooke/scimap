@@ -309,6 +309,28 @@ const one = example.totals.before.NIH
 
 const nihOnly = { NIH: one, NSF: null, combined: one }
 
+const nsfOnly = { NIH: null, NSF: one, combined: one }
+
+it.each([
+  [nihOnly, nsfOnly],
+  [nsfOnly, nihOnly],
+  [nihOnly, { ...unknownSide, NSF: example.totals.after.NIH }],
+  ...(['current', 'cumulative'] as const).flatMap((scope) => {
+    const partial = { ...unknownSide, NIH: { ...one, [scope]: { grants: 1, dollars: '120.02' } } }
+    const combined = { ...unknownSide, combined: one }
+    return [[partial, combined], [combined, partial]]
+  }),
+])('warns when partial totals cannot describe one unchanged release ($#)', async (before, after) => {
+  await review({
+    ...example,
+    totals: { before, after },
+    counts: { ...example.counts, modifications: 0 },
+    grants: [],
+  })
+  expect(screen.getByText(TOTALS_ONLY)).toBeInTheDocument()
+  expect(screen.queryByText(NO_CHANGES)).toBeNull()
+})
+
 it('validates compatible partial releases without filling missing agency values', async () => {
   await review({
     ...example,

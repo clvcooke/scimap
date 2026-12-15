@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
+import fixture from './review-grant-diff.fixture.json'
 import { loadReviewSummary } from './review-summary'
 import { loadTerminationReleaseById } from './termination-release'
 import { getTerminationReleaseSource } from './termination-preview'
@@ -32,6 +34,41 @@ it.each(['scienceimpacts.org', 'scimap.pages.dev', 'abc.scimap.pages.dev.example
 )
 
 const releaseId = '2026-11-24-daily-20261124T162915Z-02777460'
+it('loads the producer restoration and its verified rows from the same staging preview', async () => {
+  vi.stubGlobal('window', { location: { hostname: 'abc.scimap.pages.dev' } })
+  const id = 'staging-123-2'
+  const root = `https://pub-cab794f486094a0ab3ede3e7ceb28ab4.r2.dev/releases/${id}/`
+  const rows = JSON.stringify(fixture.grant_changes)
+  const path = 'tables/grant_changes.json'
+  const sha256 = createHash('sha256').update(rows).digest('hex')
+  const manifest = {
+    release_id: id,
+    grant_diff: {
+      ...fixture.grant_diff,
+      candidate_release_id: id,
+      baseline_release_id: releaseId,
+    },
+    artifacts: { tables: { grant_changes: { path, sha256 } } },
+  }
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(JSON.stringify(manifest)))
+    .mockResolvedValueOnce(new Response(rows))
+  const model = await loadReviewSummary(id, fetcher)
+  if (!('grantDiff' in model) || model.grantDiff?.state !== 'ready') throw new Error('Missing diff')
+  const { diff } = model.grantDiff
+  expect(diff).toMatchObject({
+    releaseId: id,
+    previousReleaseId: releaseId,
+    changes: [{ agency: 'nih', grantId: 'DEMO-001', kind: 'modification' }],
+  })
+  expect(diff.totals.find(({ agency }) => agency === 'combined')).toMatchObject({
+    current: { grants: { change: -1 }, funding: { change: -120 } },
+    cumulative: { grants: { change: 0 }, funding: { change: 0 } },
+  })
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual([`${root}manifest.json`, root + path])
+})
+
 const website = 'https://data.scienceimpacts.org/terminations/website-release.json'
 
 it.each(['work-s01-candidate-preview.scimap.pages.dev', 'abc123.scimap.pages.dev', 'localhost'])(

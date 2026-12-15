@@ -63,6 +63,7 @@ export interface GrantDiff {
   previousReleaseId: string | null
   totals: { agency: ReviewAgency | 'combined'; current: GrantTotals; cumulative: GrantTotals }[]
   changes: GrantChange[] | null
+  totalWarnings: (ReviewAgency | 'overall')[]
 }
 
 export type GrantDiffLoad = { state: 'ready'; diff: GrantDiff } | { state: 'unreadable' }
@@ -161,6 +162,37 @@ function validSide({ combined, NIH, NSF }: TotalSide) {
     }
   }
   return validTotals(remaining, 1) && (!NIH || !NSF || remaining.cumulative.grants === 0)
+}
+
+function totalWarnings(
+  before: TotalSide,
+  after: TotalSide,
+  changes: GrantChange[],
+): GrantDiff['totalWarnings'] {
+  const warnings: GrantDiff['totalWarnings'] = []
+  const shared = structuredClone(before)
+  for (const agency of AGENCIES) {
+    const left = shared[agency]
+    const right = after[agency]
+    if (!left || !right) {
+      shared[agency] = left ?? right
+      continue
+    }
+    for (const scope of SCOPES) {
+      const a = left[scope]
+      const b = right[scope]
+      if (a.grants !== b.grants || (a.cents !== null && b.cents !== null && a.cents !== b.cents)) {
+        if (!changes.length) return ['overall']
+        if (agency !== 'combined') {
+          const key = agency === 'NIH' ? 'nih' : 'nsf'
+          if (!changes.some((row) => row.agency === key)) warnings.push(key)
+        }
+        break
+      }
+      a.cents ??= b.cents
+    }
+  }
+  return !changes.length && !validSide(shared) ? ['overall'] : warnings
 }
 
 function changeAmount(
@@ -405,6 +437,7 @@ export async function loadGrantDiff(
     releaseId,
     previousReleaseId: baseline,
     changes,
+    totalWarnings: changes && before && after ? totalWarnings(before, after, changes) : [],
     totals: AGENCIES.map((agency) => {
       const read = (scope: keyof Totals) => ({
         grants: changeAmount(before?.[agency]?.[scope].grants, after?.[agency]?.[scope].grants),

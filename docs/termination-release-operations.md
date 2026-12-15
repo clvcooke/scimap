@@ -48,6 +48,15 @@ On those preview hosts only, `/grants?release=staging-<run-id>-<attempt>` and
 Production ignores the grants override and refuses the staging review. Other IDs,
 including the published baseline, still use production data.
 
+### Live staging acceptance (pending after branch CI)
+
+The synthetic reader test is not a live staging run. Record the validated commit pins for the
+`SciMap_Maps` producer and the site preview. Use the vetted staging workflow with the latest
+published production dataset as a read-only baseline. Record the workflow run URL and actual
+production release ID. Verify that the staging Slack card links to the working preview and that
+its Before and After IDs match the baseline and staging candidate. Check the totals and grant rows
+below, and record the preview URL and Slack permalink. Do not change production selection.
+
 ### Review grant differences
 
 Open `/review/<release-id>` with the exact candidate ID. Check the **Before** and **After**

@@ -21,10 +21,10 @@ const count = (value: number) => formatNumber(value, 'exact')
 
 export function ReviewGrantChanges({
   changes,
-  changedTotals,
+  totalWarnings,
 }: {
   changes: GrantChange[]
-  changedTotals: GrantDiff['totals'][number]['agency'][]
+  totalWarnings: GrantDiff['totalWarnings']
 }) {
   const [page, setPage] = useState(0)
   const groups = useMemo(
@@ -36,9 +36,6 @@ export function ReviewGrantChanges({
     [changes],
   )
   const rows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
-  const unlistedAgencies = changedTotals
-    .filter((agency) => agency !== 'combined')
-    .filter((agency) => !changes.some((row) => row.agency === agency))
   const start = page * PAGE_SIZE
   const end = Math.min(start + PAGE_SIZE, rows.length)
 
@@ -60,13 +57,13 @@ export function ReviewGrantChanges({
       </ul>
       {changes.length === 0 ? (
         <p className="mt-3 text-sm text-gray-700">
-          {changedTotals.length > 0
+          {totalWarnings.length > 0
             ? 'Totals changed, but no individual grant changes were listed. Check the release before approving.'
             : 'No grant changes were found between these releases.'}
         </p>
       ) : (
         <>
-          {unlistedAgencies.map((agency) => (
+          {totalWarnings.filter((agency) => agency !== 'overall').map((agency) => (
             <p key={agency} className="mt-3 text-sm text-gray-700">
               {agencyLabel(agency)} totals changed, but no individual {agencyLabel(agency)} grant
               changes were listed. Check the release before approving.
