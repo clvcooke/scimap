@@ -27,6 +27,9 @@ export function ReviewGrantDiff({ diff }: { diff: GrantDiff }) {
           all recorded disruptions, including grants that were later restored. A restored grant
           leaves Current but stays in Cumulative.
         </p>
+        <p className="mt-2 text-sm text-gray-700">
+          NIH totals count subaward records, so they can differ from the number of grants listed.
+        </p>
         <div
           role="region"
           aria-label="Scrollable grant totals"

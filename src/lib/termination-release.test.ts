@@ -153,6 +153,12 @@ describe('atomic termination release loading', () => {
   })
   it('loads a pinned release directly and only requests artifacts from that release', async () => {
     const f = await fixture('2026-11-24-daily-20261124T162915Z-02777460')
+    // Only the review page reads the grant rows.
+    f.manifest.artifacts.tables.grant_changes = {
+      path: 'tables/grant_changes.json',
+      sha256: 'a'.repeat(64),
+    }
+    await f.seal()
     const release = await loadTerminationReleaseById(f.manifest.release_id, f.fetcher)
     expect(release.manifestUrl).toBe(f.base + 'manifest.json')
     expect(release.tables.states[0]?.name).toBe('Alabama')

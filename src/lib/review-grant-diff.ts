@@ -1,11 +1,12 @@
 import { formatCurrency, formatNumber } from '@/lib/constants'
-import { isTerminationReleaseId } from '@/lib/termination-release'
+import { artifactUrl, isTerminationReleaseId, verifiedJson } from '@/lib/termination-release'
 import type { ReviewAgency } from './review-summary'
 
 const AGENCIES = ['combined', 'NIH', 'NSF'] as const
 const SCOPES = ['current', 'cumulative'] as const
 export const CATEGORIES = ['deletion', 'modification', 'insertion'] as const
 export type GrantChangeKind = (typeof CATEGORIES)[number]
+const CHANGES_PATH = 'tables/grant_changes.json'
 type FieldValue = string | number | boolean | null
 
 interface GrantFieldChange {
@@ -143,21 +144,16 @@ function readSide(value: unknown): TotalSide | null | undefined {
   return validSide(result) ? result : undefined
 }
 
+/** Each total is rounded to cents separately, so combined dollars may be one cent off the agency sum. */
 function validSide({ combined, NIH, NSF }: TotalSide) {
   if (!validTotals(combined) || !validTotals(NIH) || !validTotals(NSF)) return false
-  if (!combined || (!NIH && !NSF)) return true
-  const remaining = structuredClone(combined)
-  for (const agency of [NIH, NSF]) {
-    if (!agency) continue
-    for (const scope of SCOPES) {
-      const total = remaining[scope]
-      const { grants, cents } = agency[scope]
-      if (grants === 0) continue
-      total.grants -= grants
-      total.cents = total.cents === null || cents === null ? null : total.cents - cents
-    }
-  }
-  return validTotals(remaining) && (!NIH || !NSF || remaining.cumulative.grants === 0)
+  if (!combined || !NIH || !NSF) return true
+  return SCOPES.every((scope) => {
+    const [total, nih, nsf] = [combined[scope], NIH[scope], NSF[scope]]
+    if (total.grants !== nih.grants + nsf.grants) return false
+    if (total.cents === null || nih.cents === null || nsf.cents === null) return true
+    return Math.abs(total.cents - nih.cents - nsf.cents) <= 1
+  })
 }
 
 function changeAmount(
@@ -264,17 +260,6 @@ function readRecord(value: unknown, agency: ReviewAgency): GrantRecord | undefin
   return undefined
 }
 
-function subtractSnapshot(totals: Totals | null, snapshot: Snapshot | null) {
-  if (!totals || !snapshot) return
-  for (const scope of SCOPES) {
-    if (!snapshot[scope]) continue
-    const remaining = totals[scope]
-    remaining.grants--
-    const amount = snapshot[`${scope}_dollars`]
-    remaining.cents = remaining.cents === null || amount === null ? null : remaining.cents - amount
-  }
-}
-
 function validTotals(totals: Totals | null) {
   if (!totals) return true
   if (totals.current.grants > totals.cumulative.grants) return false
@@ -284,10 +269,7 @@ function validTotals(totals: Totals | null) {
   })
 }
 
-function readGrant(
-  value: unknown,
-  remaining: { before: TotalSide; after: TotalSide },
-): GrantChange | undefined {
+function readGrant(value: unknown): GrantChange | undefined {
   const row = object(value)
   if (
     !row ||
@@ -320,10 +302,6 @@ function readGrant(
   }
   const fields = snapshotFields(before, after)
   if (!fields.length && !records.length) return undefined
-  for (const key of [row.agency, 'combined'] as const) {
-    subtractSnapshot(remaining.before[key], before)
-    subtractSnapshot(remaining.after[key], after)
-  }
   const institutions = [
     ...new Set([...(after?.institutions ?? []), ...(before?.institutions ?? [])]),
   ]
@@ -337,70 +315,86 @@ function readGrant(
   }
 }
 
-/** Adapt only the versioned public fields; legacy review_summary is read independently. */
-export function parseGrantDiff(value: unknown, releaseId: string): GrantDiff | undefined {
-  const raw = object(value)
-  if (raw?.schema_version !== 1 || raw.candidate_release_id !== releaseId) return undefined
+type GrantCounts = Record<GrantChangeKind, number>
+
+function readCounts(value: unknown): GrantCounts | undefined {
+  const counts = object(value)
+  const read = (kind: GrantChangeKind) => counts?.[`${kind}s`] as number
+  const result = {
+    deletion: read('deletion'),
+    modification: read('modification'),
+    insertion: read('insertion'),
+  }
+  return Object.values(result).every((count) => Number.isSafeInteger(count) && count >= 0)
+    ? result
+    : undefined
+}
+
+function readChanges(value: unknown, counts: GrantCounts): GrantChange[] | null {
+  if (!Array.isArray(value)) return null
+  const changes: GrantChange[] = []
+  const seen = new Set<string>()
+  for (const row of value) {
+    const grant = readGrant(row)
+    if (!grant) return null
+    const key = `${grant.agency}:${grant.grantId}`
+    if (seen.has(key)) return null
+    seen.add(key)
+    changes.push(grant)
+  }
+  return CATEGORIES.every(
+    (kind) => changes.filter((grant) => grant.kind === kind).length === counts[kind],
+  )
+    ? changes
+    : null
+}
+
+async function loadChanges(
+  manifest: Record<string, unknown>,
+  counts: GrantCounts,
+  baseUrl: string,
+  fetcher: typeof fetch,
+): Promise<GrantChange[] | null> {
+  const entry = object(object(object(manifest.artifacts)?.tables)?.grant_changes)
+  if (entry?.path !== CHANGES_PATH || typeof entry.sha256 !== 'string') return null
+  try {
+    const rows = await verifiedJson(artifactUrl(baseUrl, CHANGES_PATH), entry.sha256, fetcher)
+    return readChanges(rows, counts)
+  } catch {
+    return null
+  }
+}
+
+/** Read the published totals and, for a finished comparison, the checksum-verified grant rows. */
+export async function loadGrantDiff(
+  manifest: Record<string, unknown>,
+  releaseId: string,
+  baseUrl: string,
+  fetcher: typeof fetch,
+): Promise<GrantDiffLoad> {
+  const raw = object(manifest.grant_diff)
+  if (raw?.schema_version !== 1 || raw.candidate_release_id !== releaseId)
+    return { state: 'unreadable' }
   const baseline = raw.baseline_release_id
   if (
     baseline !== null &&
     (typeof baseline !== 'string' || !isTerminationReleaseId(baseline) || baseline === releaseId)
   )
-    return undefined
+    return { state: 'unreadable' }
   const totals = object(raw.totals)
   const before = readSide(totals?.before)
   const after = readSide(totals?.after)
-  if (before === undefined || after === undefined) return undefined
+  if (before === undefined || after === undefined) return { state: 'unreadable' }
   let changes: GrantChange[] | null = null
   if (raw.status === 'compared') {
-    const counts = object(raw.counts)
-    if (
-      raw.reason !== null ||
-      !baseline ||
-      !before ||
-      !after ||
-      !counts ||
-      !Array.isArray(raw.grants)
-    )
-      return undefined
-    changes = []
-    const seen = new Set<string>()
-    const tally = { modification: 0, insertion: 0, deletion: 0 }
-    const remaining = structuredClone({ before, after })
-    for (const value of raw.grants) {
-      const grant = readGrant(value, remaining)
-      if (!grant) return undefined
-      const key = `${grant.agency}:${grant.grantId}`
-      if (seen.has(key)) return undefined
-      seen.add(key)
-      tally[grant.kind]++
-      changes.push(grant)
-    }
-    if (CATEGORIES.some((kind) => tally[kind] !== counts[`${kind}s`])) return undefined
-    if (!validSide(remaining.before) || !validSide(remaining.after)) return undefined
-    for (const agency of AGENCIES) {
-      const previous = remaining.before[agency]
-      const next = remaining.after[agency]
-      remaining.before[agency] ??= next
-      if (!previous || !next) continue
-      for (const scope of SCOPES) {
-        const a = previous[scope]
-        const b = next[scope]
-        if (a.grants !== b.grants) return undefined
-        if (a.cents !== null && b.cents !== null && a.cents !== b.cents) return undefined
-        a.cents ??= b.cents
-      }
-    }
-    if (!validSide(remaining.before)) return undefined
-  } else if (
-    raw.status !== 'not_available' ||
-    !text(raw.reason) ||
-    raw.grants !== null ||
-    raw.counts !== null
-  ) {
-    return undefined
+    const counts = readCounts(raw.counts)
+    if (raw.reason !== null || !baseline || !before || !after || !counts)
+      return { state: 'unreadable' }
+    changes = await loadChanges(manifest, counts, baseUrl, fetcher)
+  } else if (raw.status !== 'not_available' || !text(raw.reason) || raw.counts !== null) {
+    return { state: 'unreadable' }
   }
-  return {
+  const diff: GrantDiff = {
     releaseId,
     previousReleaseId: baseline,
     changes,
@@ -420,6 +414,7 @@ export function parseGrantDiff(value: unknown, releaseId: string): GrantDiff | u
       }
     }),
   }
+  return { state: 'ready', diff }
 }
 
 export function formatGrantField(field: GrantFieldChange, value: FieldValue): string {

@@ -54,9 +54,14 @@ missing from the newer dataset, not a restoration. The table lists deletions fir
 and insertions. Use **Next page** and **Previous page** to review all grant IDs. Counts are of
 grants, not changed fields.
 
-The page checks Current and Cumulative counts and known dollar amounts against the changed
-grants for NIH, NSF and both agencies combined. Unknown amounts are not zero. Contradictory
-totals or modifications without a snapshot or record change make the comparison unreadable.
+The totals are the published organization totals. NIH totals count subaward records, so they can
+differ from the number of grants listed. The page does not reconcile the two. It does check that
+combined grant counts equal NIH plus NSF, and that combined dollars are within one cent of that
+sum, because each total is rounded separately. Unknown amounts are not zero.
+
+Only this page downloads the grant rows (`tables/grant_changes.json`), and it verifies their
+SHA-256 against the manifest. If the file is missing, altered, or does not match the published
+counts, the page says the grant-level comparison is unavailable. That does not mean zero changes.
 
 A release without grant-level comparison data is not evidence of zero changes. The older
 aggregate comparison and source checks are still shown when present. The review page does not

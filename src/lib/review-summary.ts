@@ -1,5 +1,5 @@
 import { formatCurrency, formatMetricValue } from '@/lib/constants'
-import { parseGrantDiff, type GrantDiffLoad } from '@/lib/review-grant-diff'
+import { loadGrantDiff, type GrantDiffLoad } from '@/lib/review-grant-diff'
 
 /** Public origin used by the termination release loader. This page reads one manifest and does not select a release. */
 export const RELEASE_DATA_ROOT = 'https://data.scienceimpacts.org/terminations/releases/'
@@ -520,8 +520,8 @@ export async function loadReviewSummary(
   if (manifest.release_id !== releaseId) return { state: 'error' }
   const release: { releaseId: string; grantDiff?: GrantDiffLoad } = { releaseId }
   if ('grant_diff' in manifest) {
-    const diff = parseGrantDiff(manifest.grant_diff, releaseId)
-    release.grantDiff = diff ? { state: 'ready', diff } : { state: 'unreadable' }
+    const baseUrl = new URL('.', releaseManifestUrl(releaseId)).href
+    release.grantDiff = await loadGrantDiff(manifest, releaseId, baseUrl, fetcher)
   }
   if (!('review_summary' in manifest)) return { state: 'unavailable', ...release }
   const summary = parseReviewSummary(manifest.review_summary, releaseId)

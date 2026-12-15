@@ -1,25 +1,63 @@
+import { createHash } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
-import example from '@/lib/review-grant-diff.fixture.json'
+import fixture from '@/lib/review-grant-diff.fixture.json'
 import { loadReviewSummary } from '@/lib/review-summary'
 import { REAL_CANDIDATE } from '@/lib/review-summary.fixture'
 import { ReviewDifferences } from './ReviewDifferences'
 
 afterEach(cleanup)
 
-async function review(grant_diff: unknown, id = example.candidate_release_id) {
+const example = { ...fixture.grant_diff, grants: fixture.grant_changes }
+const CHANGES_PATH = 'tables/grant_changes.json'
+
+interface ReviewOptions {
+  id?: string
+  file?: string | null
+  artifact?: Record<string, unknown>
+}
+
+/** Publish `grants` as the separate rows file that the manifest points to. */
+async function review(
+  { grants, ...grant_diff }: Record<string, unknown>,
+  {
+    id = example.candidate_release_id,
+    file = JSON.stringify(grants),
+    artifact,
+  }: ReviewOptions = {},
+) {
+  const root = `https://data.scienceimpacts.org/terminations/releases/${id}/`
+  const sha256 = createHash('sha256')
+    .update(file ?? '')
+    .digest('hex')
+  const compared = grant_diff.status === 'compared'
+  const tables = compared ? { grant_changes: artifact ?? { path: CHANGES_PATH, sha256 } } : {}
   const manifest = {
     ...(id === REAL_CANDIDATE.id ? REAL_CANDIDATE.manifest : {}),
     release_id: id,
     grant_diff,
+    artifacts: { tables },
   }
-  const fetcher = vi.fn(async () => new Response(JSON.stringify(manifest)))
+  const fetcher = vi.fn(async (url: RequestInfo | URL) => {
+    if (url === `${root}manifest.json`) return new Response(JSON.stringify(manifest))
+    if (url === root + CHANGES_PATH && file !== null) return new Response(file)
+    return new Response('', { status: 404 })
+  })
   render(<ReviewDifferences model={await loadReviewSummary(id, fetcher)} />)
-  expect(fetcher).toHaveBeenCalledTimes(1)
   expect(fetcher).toHaveBeenCalledWith(
-    `https://data.scienceimpacts.org/terminations/releases/${id}/manifest.json`,
+    `${root}manifest.json`,
     expect.objectContaining({ credentials: 'omit' }),
   )
+  return fetcher
+}
+
+function expectUnavailable() {
+  expect(screen.getByText(/grant-level comparison is unavailable/)).toBeInTheDocument()
+  expect(
+    screen.getByRole('region', { name: 'Grant counts and funding losses' }),
+  ).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Grant changes' })).toBeNull()
+  expect(screen.queryByText(/No grant changes were found/)).toBeNull()
 }
 
 it('renders the producer example as one restoration with exact release IDs, totals and field values', async () => {
@@ -28,6 +66,7 @@ it('renders the producer example as one restoration with exact release IDs, tota
   expect(totals.getByText('synthetic-before')).toBeInTheDocument()
   expect(totals.getByText('synthetic-after')).toBeInTheDocument()
   expect(totals.getByText(/leaves Current but stays in Cumulative/)).toBeInTheDocument()
+  expect(totals.getByText(/NIH totals count subaward records/)).toBeInTheDocument()
   const rows = totals
     .getAllByRole('row')
     .map((row) => Array.from(row.querySelectorAll('th, td'), (cell) => cell.textContent))
@@ -219,58 +258,6 @@ const unknownSide = { NIH: null, NSF: null, combined: null }
 const one = example.totals.before.NIH
 
 const nihOnly = { NIH: one, NSF: null, combined: one }
-const nsfOnly = { NIH: null, NSF: one, combined: one }
-const unknownFunding = { grants: 1, dollars: null }
-const extraCent = { grants: 1, dollars: '120.01' }
-
-it.each([
-  ['NIH', 'current'],
-  ['NIH', 'cumulative'],
-  ['NSF', 'current'],
-  ['NSF', 'cumulative'],
-])(
-  'rejects a penny mismatch despite unknown funding for zero %s %s grants',
-  async (agency, scope) => {
-    const side = {
-      NIH: one,
-      NSF: one,
-      [agency]: { ...zero, [scope]: { grants: 0, dollars: null } },
-      combined: { ...one, [scope]: extraCent },
-    }
-    await review({
-      ...example,
-      totals: { before: side, after: side },
-      counts: { ...example.counts, modifications: 0 },
-      grants: [],
-    })
-    expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
-  },
-)
-
-it.each([
-  { before: nihOnly, after: nsfOnly },
-  { before: nsfOnly, after: nihOnly },
-  {
-    before: { ...nihOnly, combined: null },
-    after: { ...unknownSide, combined: example.totals.after.combined },
-  },
-  {
-    before: { ...unknownSide, combined: zero },
-    after: { ...unknownSide, NSF: example.totals.after.NIH },
-  },
-  {
-    before: { ...nihOnly, NIH: { ...one, current: unknownFunding } },
-    after: { ...unknownSide, NIH: { ...one, current: extraCent } },
-  },
-  {
-    before: { ...unknownSide, combined: { ...one, cumulative: extraCent } },
-    after: { ...nsfOnly, combined: { ...one, cumulative: unknownFunding } },
-  },
-])('rejects incompatible unchanged grants split across partial releases ($#)', async (totals) => {
-  await review({ ...example, totals, counts: { ...example.counts, modifications: 0 }, grants: [] })
-  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
-  expect(screen.queryByText(/No grant changes were found/)).toBeNull()
-})
 
 it('validates compatible partial releases without filling missing agency values', async () => {
   await review({
@@ -286,86 +273,6 @@ it('validates compatible partial releases without filling missing agency values'
   expect(
     screen.getByRole('row', { name: 'Current grants Unavailable 0 Unavailable' }),
   ).toBeInTheDocument()
-})
-
-it.each([
-  { NIH: one, NSF: null, combined: zero },
-  { NIH: null, NSF: example.totals.after.NIH, combined: one },
-  { NIH: one, NSF: null, combined: { ...one, cumulative: { grants: 1, dollars: '120.01' } } },
-])('rejects impossible partial agency totals even without grant changes ($#)', async (side) => {
-  await review({
-    ...example,
-    totals: { before: side, after: side },
-    counts: { ...example.counts, modifications: 0 },
-    grants: [],
-  })
-  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
-})
-
-it('rejects an NIH change when NSF already accounts for every combined grant', async () => {
-  const side = { NIH: null, NSF: one, combined: one }
-  await review({
-    ...example,
-    totals: { before: side, after: side },
-    grants: [{ ...restoration, after: restoration.before }],
-  })
-  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
-})
-
-it('rejects candidate totals smaller than NSF even without a baseline', async () => {
-  await review({
-    ...example,
-    baseline_release_id: null,
-    totals: { before: null, after: { NIH: null, NSF: one, combined: zero } },
-    status: 'not_available',
-    reason: 'public_baseline_unavailable',
-    counts: null,
-    grants: null,
-  })
-  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
-})
-
-it('allows a negative funding remainder without displaying inferred NSF totals', async () => {
-  const two = { grants: 2, dollars: '100.00' }
-  const side = { NIH: one, NSF: null, combined: { current: two, cumulative: two } }
-  await review({
-    ...example,
-    totals: { before: side, after: side },
-    counts: { ...example.counts, modifications: 0 },
-    grants: [],
-  })
-  expect(
-    screen.getByRole('row', { name: 'Current funding loss Unavailable Unavailable Unavailable' }),
-  ).toBeInTheDocument()
-  expect(screen.getByText(/No grant changes were found/)).toBeInTheDocument()
-})
-
-it.each([
-  { before: emptySide, after: emptySide },
-  { before: { ...unknownSide, NIH: example.totals.after.NIH }, after: unknownSide },
-  { before: unknownSide, after: { ...unknownSide, combined: zero } },
-])('rejects a record-only change exceeding a known grant count ($#)', async (totals) => {
-  await review({
-    ...example,
-    totals,
-    grants: [{ ...restoration, after: restoration.before }],
-  })
-  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
-})
-
-it('rejects offsetting NSF insertions and deletions with zero cumulative grants', async () => {
-  const side = { ...unknownSide, NSF: zero }
-  const grant = { agency: 'NSF', records: [] }
-  await review({
-    ...example,
-    totals: { before: side, after: side },
-    counts: { modifications: 0, insertions: 1, deletions: 1 },
-    grants: [
-      { ...grant, grant_id: 'A', category: 'deletion', before: restoration.after, after: null },
-      { ...grant, grant_id: 'B', category: 'insertion', before: null, after: restoration.after },
-    ],
-  })
-  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
 })
 
 it.each([
@@ -385,53 +292,13 @@ it.each([
     totals: unchanged,
     grants: [{ ...restoration, after: restoration.before, records }],
   })
-  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+  expectUnavailable()
 })
 
-it.each([
-  { grants: [], counts: { ...example.counts, modifications: 0 } },
-  { grants: [{ ...restoration, after: { ...restoration.after, current_dollars: '0.01' } }] },
-  { grants: [{ ...restoration, after: { ...restoration.after, cumulative_dollars: '0.00' } }] },
-  { grants: [{ ...restoration, after: { ...restoration.after, cumulative: false } }] },
-  { grants: [{ ...restoration, agency: 'NSF', records: [] }] },
-  { candidate_release_id: 'wrong' },
-  {
-    grants: [
-      {
-        ...example.grants[0],
-        records: [
-          {
-            identity: { subgrant_id: null },
-            changes: [{ field: 'internal_note', before: null, after: 'not public' }],
-          },
-        ],
-      },
-    ],
-  },
-  { counts: { ...example.counts, modifications: 2 } },
-  {
-    grants: [...example.grants, ...example.grants],
-    counts: { ...example.counts, modifications: 2 },
-  },
-  { totals: { before: null, after: null } },
-])('rejects an invalid comparison independently of the original summary ($#)', async (payload) => {
-  await review(
-    { ...example, candidate_release_id: REAL_CANDIDATE.id, ...payload },
-    REAL_CANDIDATE.id,
-  )
-  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
-  expect(screen.getByRole('region', { name: 'At a glance' })).toBeInTheDocument()
-  expect(screen.queryByText(/DEMO-001/)).toBeNull()
-  expect(screen.queryByRole('region', { name: 'Grant counts and funding losses' })).toBeNull()
-})
-
-it('rejects a penny attributed to a restored grant even when Current totals agree', async () => {
-  const totals = structuredClone(example.totals)
-  totals.after.NIH.current.dollars = '0.01'
-  totals.after.combined.current.dollars = '0.01'
+it('rejects a penny attributed to a restored grant', async () => {
   const after = { ...restoration.after, current_dollars: '0.01' }
-  await review({ ...example, totals, grants: [{ ...restoration, after }] })
-  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+  await review({ ...example, grants: [{ ...restoration, after }] })
+  expectUnavailable()
 })
 
 it.each(['current_dollars', 'cumulative_dollars'])(
@@ -448,7 +315,7 @@ it.each(['current_dollars', 'cumulative_dollars'])(
       totals: { ...example.totals, before: unknownSide },
       grants: [{ ...restoration, before }],
     })
-    expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+    expectUnavailable()
   },
 )
 
@@ -481,32 +348,6 @@ it('preserves unknown funding for a restored grant and zero Current grants', asy
   expect(screen.getByText('After: Not recorded')).toBeInTheDocument()
 })
 
-it('rejects a penny left over after accounting for every Current grant on both sides', async () => {
-  const totals = structuredClone(example.totals)
-  for (const agency of ['NIH', 'combined'] as const) {
-    totals.before[agency].current.dollars = '120.01'
-    totals.after[agency].current.dollars = '0.01'
-  }
-  await review({ ...example, totals })
-  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
-})
-
-it('rejects a Current grant when the only Cumulative grant was already restored', async () => {
-  await review({
-    ...example,
-    totals: unchanged,
-    grants: [{ ...restoration, before: restoration.after }],
-  })
-  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
-})
-
-it('checks fully accounted Cumulative dollars even without baseline agency totals', async () => {
-  const cumulative = { grants: 1, dollars: '120.01' }
-  const after = { ...unknownSide, NIH: { ...example.totals.after.NIH, cumulative } }
-  await review({ ...example, totals: { before: unknownSide, after } })
-  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
-})
-
 it('keeps unchanged grants and their funding in the displayed release totals', async () => {
   const two = { grants: 2, dollars: '150.00' }
   const before = { current: two, cumulative: two }
@@ -523,10 +364,100 @@ it('keeps unchanged grants and their funding in the displayed release totals', a
   )
 })
 
-it('rejects combined totals a cent high on both sides despite a correct net change', async () => {
-  const totals = structuredClone(example.totals)
-  totals.before.combined.current.dollars = '120.01'
-  totals.after.combined.current.dollars = '0.01'
-  await review({ ...example, totals })
+it('accepts totals that are not the sum of the changed grants', async () => {
+  const before = { grants: 3, dollars: '300.00' }
+  const after = { grants: 1, dollars: '180.01' }
+  const side = (total: typeof before) => ({
+    ...emptySide,
+    NIH: { current: total, cumulative: total },
+    combined: { current: total, cumulative: total },
+  })
+  // One NIH award whose two subaward records both left, with a one-cent rounding gap.
+  await review({
+    ...example,
+    totals: { before: side(before), after: side(after) },
+    counts: { modifications: 0, insertions: 0, deletions: 1 },
+    grants: [{ ...restoration, category: 'deletion', after: null }],
+  })
+  expect(screen.getByText('Deletions (1)')).toBeInTheDocument()
+  expect(screen.getAllByRole('row', { name: 'Current grants 3 1 -2' })).toHaveLength(2)
+})
+
+const combinedOf = (grants: number, dollars: string) => {
+  const side = { NIH: one, NSF: one, combined: { ...one, cumulative: { grants, dollars } } }
+  side.combined.current = { grants: 2, dollars: '240.00' }
+  return { ...example, totals: { before: side, after: side } }
+}
+
+it.each(['239.99', '240.00', '240.01'])('accepts combined dollars of %s', async (dollars) => {
+  await review(combinedOf(2, dollars))
+  expect(screen.getByText('Modifications (1)')).toBeInTheDocument()
+})
+
+it.each([
+  [2, '239.98'],
+  [2, '240.02'],
+  [3, '240.00'],
+])('rejects combined totals of %s grants and %s dollars', async (grants, dollars) => {
+  await review(combinedOf(grants, dollars))
   expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+})
+
+it.each([
+  ['missing file', { file: null }],
+  ['checksum mismatch', { artifact: { path: CHANGES_PATH, sha256: '0'.repeat(64) } }],
+  ['missing checksum', { artifact: { path: CHANGES_PATH } }],
+  ['missing entry', { artifact: {} }],
+  ['malformed JSON', { file: '[' }],
+  ['a file that is not a list', { file: '{}' }],
+  ['an empty list despite counted changes', { file: '[]' }],
+])('shows the comparison as unavailable for %s', async (_, options) => {
+  await review(example, options)
+  expectUnavailable()
+})
+
+it('does not request a rows file from any other path', async () => {
+  const fetcher = await review(example, { artifact: { path: '../x.json', sha256: '0'.repeat(64) } })
+  expect(fetcher).toHaveBeenCalledTimes(1)
+  expectUnavailable()
+})
+
+it.each([
+  { counts: { ...example.counts, modifications: 2 } },
+  {
+    grants: [...example.grants, ...example.grants],
+    counts: { ...example.counts, modifications: 2 },
+  },
+  { grants: [{ ...restoration, agency: 'NIST' }] },
+  { grants: [{ ...restoration, after: { ...restoration.after, cumulative: 'yes' } }] },
+  {
+    grants: [
+      {
+        ...restoration,
+        records: [
+          {
+            identity: { subgrant_id: null },
+            changes: [{ field: 'internal_note', before: null, after: 'not public' }],
+          },
+        ],
+      },
+    ],
+  },
+])('shows the comparison as unavailable for invalid rows ($#)', async (payload) => {
+  await review({ ...example, ...payload })
+  expectUnavailable()
+  expect(screen.queryByText(/DEMO-001/)).toBeNull()
+})
+
+it.each([
+  { candidate_release_id: 'wrong' },
+  { baseline_release_id: REAL_CANDIDATE.id },
+  { counts: { ...example.counts, modifications: '1' } },
+  { totals: { before: null, after: null } },
+])('rejects an invalid comparison independently of the original summary ($#)', async (payload) => {
+  const id = REAL_CANDIDATE.id
+  await review({ ...example, candidate_release_id: id, ...payload }, { id })
+  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'At a glance' })).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Grant counts and funding losses' })).toBeNull()
 })

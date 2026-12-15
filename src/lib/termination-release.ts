@@ -75,7 +75,7 @@ async function fetchJson(url: string, fetcher: typeof fetch, signal?: AbortSigna
   return JSON.parse(new TextDecoder().decode(await fetchBytes(url, fetcher, signal))) as unknown
 }
 
-async function verifiedJson(
+export async function verifiedJson(
   url: string,
   hash: string,
   fetcher: typeof fetch,

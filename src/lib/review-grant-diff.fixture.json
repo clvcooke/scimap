@@ -1,41 +1,43 @@
 {
-  "schema_version": 1,
-  "baseline_release_id": "synthetic-before",
-  "candidate_release_id": "synthetic-after",
-  "status": "compared",
-  "reason": null,
-  "totals": {
-    "before": {
-      "NIH": {
-        "current": { "grants": 1, "dollars": "120.00" },
-        "cumulative": { "grants": 1, "dollars": "120.00" }
+  "grant_diff": {
+    "schema_version": 1,
+    "baseline_release_id": "synthetic-before",
+    "candidate_release_id": "synthetic-after",
+    "status": "compared",
+    "reason": null,
+    "totals": {
+      "before": {
+        "NIH": {
+          "current": { "grants": 1, "dollars": "120.00" },
+          "cumulative": { "grants": 1, "dollars": "120.00" }
+        },
+        "NSF": {
+          "current": { "grants": 0, "dollars": "0.00" },
+          "cumulative": { "grants": 0, "dollars": "0.00" }
+        },
+        "combined": {
+          "current": { "grants": 1, "dollars": "120.00" },
+          "cumulative": { "grants": 1, "dollars": "120.00" }
+        }
       },
-      "NSF": {
-        "current": { "grants": 0, "dollars": "0.00" },
-        "cumulative": { "grants": 0, "dollars": "0.00" }
-      },
-      "combined": {
-        "current": { "grants": 1, "dollars": "120.00" },
-        "cumulative": { "grants": 1, "dollars": "120.00" }
+      "after": {
+        "NIH": {
+          "current": { "grants": 0, "dollars": "0.00" },
+          "cumulative": { "grants": 1, "dollars": "120.00" }
+        },
+        "NSF": {
+          "current": { "grants": 0, "dollars": "0.00" },
+          "cumulative": { "grants": 0, "dollars": "0.00" }
+        },
+        "combined": {
+          "current": { "grants": 0, "dollars": "0.00" },
+          "cumulative": { "grants": 1, "dollars": "120.00" }
+        }
       }
     },
-    "after": {
-      "NIH": {
-        "current": { "grants": 0, "dollars": "0.00" },
-        "cumulative": { "grants": 1, "dollars": "120.00" }
-      },
-      "NSF": {
-        "current": { "grants": 0, "dollars": "0.00" },
-        "cumulative": { "grants": 0, "dollars": "0.00" }
-      },
-      "combined": {
-        "current": { "grants": 0, "dollars": "0.00" },
-        "cumulative": { "grants": 1, "dollars": "120.00" }
-      }
-    }
+    "counts": { "modifications": 1, "insertions": 0, "deletions": 0 }
   },
-  "counts": { "modifications": 1, "insertions": 0, "deletions": 0 },
-  "grants": [
+  "grant_changes": [
     {
       "agency": "NIH",
       "grant_id": "DEMO-001",
