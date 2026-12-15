@@ -1,5 +1,6 @@
 import type { GrantTermination } from '@/data/grant-losses'
 import type { LossGeoLevel } from './map-shared'
+import { DATA_ROOT, isTerminationReleaseId, releaseManifestUrl } from './termination-release-url'
 import POINT_POLICY from './termination-point-policy.json'
 
 export interface RegionRow {
@@ -51,7 +52,6 @@ export interface TerminationRelease {
 }
 const LEVELS: LossGeoLevel[] = ['states', 'counties', 'districts']
 const HASH = /^[a-f0-9]{64}$/
-const DATA_ROOT = 'https://data.scienceimpacts.org/terminations/releases/'
 
 export function artifactUrl(base: string, path: string) {
   if (
@@ -210,17 +210,13 @@ export async function loadTerminationRelease(
   return assembleRelease(manifest, selection.release_id, selection.manifest_url, fetcher, signal)
 }
 
-export function isTerminationReleaseId(id: unknown) {
-  return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)
-}
-
 export async function loadTerminationReleaseById(
   releaseId: string,
   fetcher: typeof fetch = fetch,
   signal?: AbortSignal,
 ): Promise<TerminationRelease> {
-  if (!isTerminationReleaseId(releaseId)) throw new Error('Invalid preview dataset ID')
-  const manifestUrl = `${DATA_ROOT}${releaseId}/manifest.json`
+  const manifestUrl = releaseManifestUrl(releaseId)
+  if (!manifestUrl) throw new Error('Invalid preview dataset ID')
   // A pinned preview trusts the manifest at the immutable release URL, not a mutable selection.
   const manifest = await fetchJson(manifestUrl, fetcher, signal)
   return assembleRelease(manifest, releaseId, manifestUrl, fetcher, signal)

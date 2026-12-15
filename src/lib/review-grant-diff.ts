@@ -1,5 +1,6 @@
 import { formatCurrency, formatNumber } from '@/lib/constants'
-import { artifactUrl, isTerminationReleaseId, verifiedJson } from '@/lib/termination-release'
+import { artifactUrl, verifiedJson } from '@/lib/termination-release'
+import { isTerminationReleaseId } from './termination-release-url'
 import type { ReviewAgency } from './review-summary'
 
 const AGENCIES = ['combined', 'NIH', 'NSF'] as const

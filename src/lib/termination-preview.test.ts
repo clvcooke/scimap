@@ -1,5 +1,35 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import { loadReviewSummary } from './review-summary'
+import { loadTerminationReleaseById } from './termination-release'
 import { getTerminationReleaseSource } from './termination-preview'
+
+afterEach(() => vi.unstubAllGlobals())
+
+it.each([
+  ['localhost', 'staging-123-2', 'pub-cab794f486094a0ab3ede3e7ceb28ab4.r2.dev'],
+  ['abc.scimap.pages.dev', 'staging-123-2', 'pub-cab794f486094a0ab3ede3e7ceb28ab4.r2.dev'],
+  ['abc.scimap.pages.dev', 'staging-123-2-extra', 'data.scienceimpacts.org/terminations'],
+  ['abc.scimap.pages.dev', 'published-baseline', 'data.scienceimpacts.org/terminations'],
+])('pins both readers on %s for %s', async (hostname, id, origin) => {
+  vi.stubGlobal('window', { location: { hostname } })
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 404 }))
+  await expect(loadReviewSummary(id, fetcher)).resolves.toEqual({ state: 'not-found' })
+  await expect(loadTerminationReleaseById(id, fetcher)).rejects.toThrow('404')
+  const url = `https://${origin}/releases/${id}/manifest.json`
+  expect(fetcher.mock.calls.map(([input]) => input)).toEqual([url, url])
+})
+
+it.each(['scienceimpacts.org', 'scimap.pages.dev', 'abc.scimap.pages.dev.example.org'])(
+  'never requests staging data on %s',
+  async (hostname) => {
+    vi.stubGlobal('window', { location: { hostname } })
+    const fetcher = vi.fn<typeof fetch>()
+    const id = 'staging-123-2'
+    await expect(loadReviewSummary(id, fetcher)).resolves.toEqual({ state: 'invalid' })
+    await expect(loadTerminationReleaseById(id, fetcher)).rejects.toThrow('Invalid preview')
+    expect(fetcher).not.toHaveBeenCalled()
+  },
+)
 
 const releaseId = '2026-11-24-daily-20261124T162915Z-02777460'
 const website = 'https://data.scienceimpacts.org/terminations/website-release.json'

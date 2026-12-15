@@ -43,6 +43,11 @@ normal selection path. JSON artifact hashes are still checked against that
 manifest, and tile and download URLs stay in that release. An invalid, missing
 or corrupt release shows an error rather than falling back to another dataset.
 
+On those preview hosts only, `/grants?release=staging-<run-id>-<attempt>` and
+`/review/staging-<run-id>-<attempt>` read the staging bucket when both parts are numeric.
+Production ignores the grants override and refuses the staging review. Other IDs,
+including the published baseline, still use production data.
+
 ### Review grant differences
 
 Open `/review/<release-id>` with the exact candidate ID. Check the **Before** and **After**
