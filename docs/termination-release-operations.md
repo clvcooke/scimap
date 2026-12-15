@@ -1,8 +1,9 @@
 # Termination release selection
 
-The grants page and grants preview in `/maps` load one checksummed manifest and its
-JSON artifacts before displaying data. They share the same selection for a page
-session. Table CSV exports include the release ID; scientific downloads point to
+The grants page and grants preview in `/maps` share one release per page session.
+They verify the map tables and institution data against the release manifest before
+displaying data. When a selection pointer is used, they also verify the manifest
+against the pointer’s checksum. Table CSV exports include the release ID; scientific downloads point to
 that same release. A reload reads the selection again. There is no bundled-data
 fallback after a failed request, so partial or mixed releases are never displayed.
 
@@ -65,13 +66,13 @@ funding losses in dollars. The aggregate summary below may use a different refer
 Current covers grants still disrupted;
 Cumulative also includes previously disrupted grants that were restored. A deletion is a grant
 missing from the newer dataset, not a restoration. The table lists deletions first, then modifications
-and insertions. Use **Next page** and **Previous page** to review all grant IDs. Counts are of
-grants, not changed fields.
+and insertions. Use **Next page** and **Previous page** to review all grant IDs. Each category
+counts a grant ID once per agency, regardless of how many fields changed.
 
 The totals are the published organization totals. NIH totals count subaward records, so they can
-differ from the number of grants listed. The page does not reconcile the two. If known totals
-changed but no grant changes are listed, overall or for that agency, the page keeps the comparison
-visible and says to check the release before approving.
+differ from the number of grants listed. The page does not sum changed rows to reconstruct totals.
+If the available totals imply a change but no grant changes are listed, overall or for that agency,
+the page keeps the comparison visible and says to check the release before approving.
 
 The page does check that combined grant counts equal NIH plus NSF, and that combined dollars are
 within one cent of that sum, because each total is rounded separately. If one agency is missing, the

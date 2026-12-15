@@ -63,12 +63,14 @@ export function ReviewGrantChanges({
         </p>
       ) : (
         <>
-          {totalWarnings.filter((agency) => agency !== 'overall').map((agency) => (
-            <p key={agency} className="mt-3 text-sm text-gray-700">
-              {agencyLabel(agency)} totals changed, but no individual {agencyLabel(agency)} grant
-              changes were listed. Check the release before approving.
-            </p>
-          ))}
+          {totalWarnings
+            .filter((agency) => agency !== 'overall')
+            .map((agency) => (
+              <p key={agency} className="mt-3 text-sm text-gray-700">
+                {agencyLabel(agency)} totals changed, but no individual {agencyLabel(agency)} grant
+                changes were listed. Check the release before approving.
+              </p>
+            ))}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <p role="status" className="mr-auto text-sm text-gray-700">
               Showing {count(start + 1)}–{count(end)} of {count(rows.length)} changed grants

@@ -195,7 +195,10 @@ function totalWarnings(
     if (!changes.length) continue
     if (!validSide(shared) || !validSide({ ...after, [agency]: shared[agency] })) return [warning]
     const other = agency === 'NIH' ? 'NSF' : 'NIH'
-    for (const [source, target] of [[before, after], [after, before]]) {
+    for (const [source, target] of [
+      [before, after],
+      [after, before],
+    ]) {
       if (!source.combined || !source[other] || !target.combined) continue
       const unlisted = remainder(source.combined, source[other])
       const rest = remainder(target.combined, target[other], unlisted)
