@@ -56,8 +56,8 @@ grants, not changed fields.
 
 The totals are the published organization totals. NIH totals count subaward records, so they can
 differ from the number of grants listed. The page does not reconcile the two. If known totals
-changed but no grant changes are listed, the page keeps the comparison visible and says to check the
-release before approving.
+changed but no grant changes are listed, overall or for that agency, the page keeps the comparison
+visible and says to check the release before approving.
 
 The page does check that combined grant counts equal NIH plus NSF, and that combined dollars are
 within one cent of that sum, because each total is rounded separately. If one agency is missing, the

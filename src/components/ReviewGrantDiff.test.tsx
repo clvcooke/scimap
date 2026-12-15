@@ -197,6 +197,33 @@ it.each([
   expect(screen.getByText('Deletions (0)')).toBeInTheDocument()
 })
 
+it.each(['current', 'cumulative'])(
+  'warns when NSF %s totals change but only an NIH grant is listed',
+  async (scope) => {
+    const before = {
+      current: { grants: 3, dollars: '500.00' },
+      cumulative: { grants: 5, dollars: '900.00' },
+    }
+    const after = { ...before, [scope]: { grants: 4, dollars: '700.00' } }
+    await review({
+      ...example,
+      totals: {
+        before: { NIH: one, NSF: before, combined: null },
+        after: { NIH: example.totals.after.NIH, NSF: after, combined: null },
+      },
+    })
+    expect(screen.getByText(/^NSF totals changed, but no individual NSF grant/)).toBeInTheDocument()
+    expect(screen.queryByText(/NIH totals changed/)).toBeNull()
+    expect(screen.getByRole('rowheader', { name: /NIH DEMO-001/ })).toBeInTheDocument()
+  },
+)
+
+it('does not warn about an agency whose totals are unchanged or whose grants are listed', async () => {
+  await review(example)
+  expect(screen.getByText('Modifications (1)')).toBeInTheDocument()
+  expect(screen.queryByText(/totals changed/i)).toBeNull()
+})
+
 it('keeps known candidate totals without turning a missing baseline into zero', async () => {
   await review({
     ...example,

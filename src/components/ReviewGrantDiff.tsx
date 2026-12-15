@@ -4,11 +4,13 @@ import { agencyLabel } from '@/lib/review-summary'
 import { ReviewGrantChanges } from './ReviewGrantChanges'
 
 export function ReviewGrantDiff({ diff }: { diff: GrantDiff }) {
-  const totalsChanged = diff.totals.some(({ current, cumulative }) =>
-    [current.grants, current.funding, cumulative.grants, cumulative.funding].some(
-      ({ change }) => change !== null && change !== 0,
-    ),
-  )
+  const changedTotals = diff.totals
+    .filter(({ current, cumulative }) =>
+      [current.grants, current.funding, cumulative.grants, cumulative.funding].some(
+        ({ change }) => change !== null && change !== 0,
+      ),
+    )
+    .map(({ agency }) => agency)
   return (
     <>
       <section aria-labelledby="grant-totals-heading" className="mt-6">
@@ -102,7 +104,7 @@ export function ReviewGrantDiff({ diff }: { diff: GrantDiff }) {
           The grant-level comparison is unavailable. This does not mean there were no changes.
         </p>
       ) : (
-        <ReviewGrantChanges changes={diff.changes} totalsChanged={totalsChanged} />
+        <ReviewGrantChanges changes={diff.changes} changedTotals={changedTotals} />
       )}
     </>
   )
