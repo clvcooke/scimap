@@ -6,30 +6,65 @@
   "reason": null,
   "totals": {
     "before": {
-      "NIH": {"current": {"grants": 1, "dollars": "120.00"}, "cumulative": {"grants": 1, "dollars": "120.00"}},
-      "NSF": {"current": {"grants": 0, "dollars": "0.00"}, "cumulative": {"grants": 0, "dollars": "0.00"}},
-      "combined": {"current": {"grants": 1, "dollars": "120.00"}, "cumulative": {"grants": 1, "dollars": "120.00"}}
+      "NIH": {
+        "current": { "grants": 1, "dollars": "120.00" },
+        "cumulative": { "grants": 1, "dollars": "120.00" }
+      },
+      "NSF": {
+        "current": { "grants": 0, "dollars": "0.00" },
+        "cumulative": { "grants": 0, "dollars": "0.00" }
+      },
+      "combined": {
+        "current": { "grants": 1, "dollars": "120.00" },
+        "cumulative": { "grants": 1, "dollars": "120.00" }
+      }
     },
     "after": {
-      "NIH": {"current": {"grants": 0, "dollars": "0.00"}, "cumulative": {"grants": 1, "dollars": "120.00"}},
-      "NSF": {"current": {"grants": 0, "dollars": "0.00"}, "cumulative": {"grants": 0, "dollars": "0.00"}},
-      "combined": {"current": {"grants": 0, "dollars": "0.00"}, "cumulative": {"grants": 1, "dollars": "120.00"}}
+      "NIH": {
+        "current": { "grants": 0, "dollars": "0.00" },
+        "cumulative": { "grants": 1, "dollars": "120.00" }
+      },
+      "NSF": {
+        "current": { "grants": 0, "dollars": "0.00" },
+        "cumulative": { "grants": 0, "dollars": "0.00" }
+      },
+      "combined": {
+        "current": { "grants": 0, "dollars": "0.00" },
+        "cumulative": { "grants": 1, "dollars": "120.00" }
+      }
     }
   },
-  "counts": {"modifications": 1, "insertions": 0, "deletions": 0},
+  "counts": { "modifications": 1, "insertions": 0, "deletions": 0 },
   "grants": [
     {
       "agency": "NIH",
       "grant_id": "DEMO-001",
       "category": "modification",
-      "before": {"institutions": ["Example University"], "current": true, "cumulative": true, "current_dollars": "120.00", "cumulative_dollars": "120.00"},
-      "after": {"institutions": ["Example University"], "current": false, "cumulative": true, "current_dollars": "0.00", "cumulative_dollars": "120.00"},
+      "before": {
+        "institutions": ["Example University"],
+        "current": true,
+        "cumulative": true,
+        "current_dollars": "120.00",
+        "cumulative_dollars": "120.00"
+      },
+      "after": {
+        "institutions": ["Example University"],
+        "current": false,
+        "cumulative": true,
+        "current_dollars": "0.00",
+        "cumulative_dollars": "120.00"
+      },
       "records": [
         {
-          "identity": {"subgrant_id": null},
+          "identity": { "subgrant_id": null },
           "changes": [
-            {"field": "current_status", "before": "terminated", "after": "reinstated", "delta": null},
-            {"field": "date_reinstated", "before": null, "after": "2026-12-09", "delta": null}
+            {
+              "field": "current_status",
+              "before": "terminated",
+              "after": "reinstated",
+              "delta": null
+            },
+            { "field": "date_reinstated", "before": null, "after": "2026-12-09", "delta": null }
           ]
         }
       ]

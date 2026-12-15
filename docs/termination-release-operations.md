@@ -46,7 +46,9 @@ or corrupt release shows an error rather than falling back to another dataset.
 ### Review grant differences
 
 Open `/review/<release-id>` with the exact candidate ID. Check the **Before** and **After**
-release IDs above the grant totals before comparing them. Current covers grants still disrupted;
+release IDs above the grant totals. **Change** shows After minus Before for grant counts and
+funding losses in dollars. The aggregate summary below may use a different reference.
+Current covers grants still disrupted;
 Cumulative also includes previously disrupted grants that were restored. A deletion is a grant
 missing from the newer dataset, not a restoration. The table lists deletions first, then modifications
 and insertions. Use **Next page** and **Previous page** to review all grant IDs. Counts are of
