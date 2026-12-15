@@ -167,6 +167,84 @@ it('shows a record-only modification even when grant totals stay fixed', async (
   expect(screen.getByText('After: reinstated')).toBeInTheDocument()
 })
 
+it('shows a removed NIH subgrant without unchanged or empty record details', async () => {
+  const records = [
+    {
+      identity: { subgrant_id: 'A' },
+      changes: [
+        { field: 'full_award_number', before: 'DEMO-001-A', after: null },
+        { field: 'date_reinstated', before: null, after: null },
+      ],
+    },
+    { identity: { subgrant_id: 'B' }, changes: [] },
+  ]
+  await review({
+    ...example,
+    totals: unchanged,
+    grants: [{ ...restoration, after: restoration.before, records }],
+  })
+  expect(screen.getByText('Before: DEMO-001-A')).toBeInTheDocument()
+  expect(screen.queryByText('Restoration date')).toBeNull()
+  expect(screen.queryByText('Subgrant B')).toBeNull()
+})
+
+it('shows an added NSF restoration event without unchanged fields', async () => {
+  const records = [
+    {
+      identity: { date_status: 'reinstatement_date' },
+      changes: [
+        { field: 'date', before: null, after: '2026-12-09' },
+        { field: 'total_loss', before: null, after: null },
+      ],
+    },
+  ]
+  const swap = ({ NIH, NSF, combined }: typeof example.totals.before) => ({
+    NIH: NSF,
+    NSF: NIH,
+    combined,
+  })
+  await review({
+    ...example,
+    totals: { before: swap(example.totals.before), after: swap(example.totals.after) },
+    grants: [{ ...restoration, agency: 'NSF', records }],
+  })
+  expect(screen.getByText('Restoration event')).toBeInTheDocument()
+  expect(screen.getByText('After: 2026-12-09')).toBeInTheDocument()
+  expect(screen.queryByText('Total funding loss')).toBeNull()
+})
+
+const zero = example.totals.before.NSF
+const emptySide = { NIH: zero, NSF: zero, combined: zero }
+const unknownSide = { NIH: null, NSF: null, combined: null }
+
+it.each([
+  { before: emptySide, after: emptySide },
+  { before: { ...unknownSide, NIH: example.totals.after.NIH }, after: unknownSide },
+  { before: unknownSide, after: { ...unknownSide, combined: zero } },
+])('rejects a record-only change exceeding a known grant count ($#)', async (totals) => {
+  await review({
+    ...example,
+    totals,
+    grants: [{ ...restoration, after: restoration.before }],
+  })
+  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+})
+
+it('rejects offsetting NSF insertions and deletions with zero cumulative grants', async () => {
+  const side = { ...unknownSide, NSF: zero }
+  const grant = { agency: 'NSF', records: [] }
+  await review({
+    ...example,
+    totals: { before: side, after: side },
+    counts: { modifications: 0, insertions: 1, deletions: 1 },
+    grants: [
+      { ...grant, grant_id: 'A', category: 'deletion', before: restoration.after, after: null },
+      { ...grant, grant_id: 'B', category: 'insertion', before: null, after: restoration.after },
+    ],
+  })
+  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+})
+
 it.each([
   { records: [] },
   { records: [{ identity: { subgrant_id: null }, changes: [] }] },

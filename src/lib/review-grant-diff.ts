@@ -229,15 +229,10 @@ function readFieldValue(value: unknown, currency: boolean): FieldValue | undefin
   return undefined
 }
 
-function readRecord(
-  value: unknown,
-  agency: ReviewAgency,
-  kind: GrantChangeKind,
-): GrantRecord | undefined {
+function readRecord(value: unknown, agency: ReviewAgency): GrantRecord | undefined {
   const raw = object(value)
   const identity = object(raw?.identity)
   if (!raw || !identity || !Array.isArray(raw.changes)) return undefined
-  if (!raw.changes.length) return undefined
   const fields: GrantFieldChange[] = []
   for (const item of raw.changes) {
     const change = object(item)
@@ -253,7 +248,6 @@ function readRecord(
     const before = readFieldValue(change.before, currency)
     const after = readFieldValue(change.after, currency)
     if (before === undefined || after === undefined) return undefined
-    if (kind === 'modification' && before === after) return undefined
     fields.push({ name, label: PUBLIC_RECORD_FIELDS[agency][name], before, after, currency })
   }
   if (agency === 'nih') {
@@ -267,11 +261,19 @@ function readRecord(
   return undefined
 }
 
-function emptyTotals(): Totals {
-  return { current: { grants: 0, cents: 0 }, cumulative: { grants: 0, cents: 0 } }
+type ChangedTotals = Record<keyof Totals, { before: number; after: number; cents: number | null }>
+
+function emptyTotals(): ChangedTotals {
+  return {
+    current: { before: 0, after: 0, cents: 0 },
+    cumulative: { before: 0, after: 0, cents: 0 },
+  }
 }
 
-function readGrant(value: unknown, net: Record<keyof TotalSide, Totals>): GrantChange | undefined {
+function readGrant(
+  value: unknown,
+  net: Record<keyof TotalSide, ChangedTotals>,
+): GrantChange | undefined {
   const row = object(value)
   if (
     !row ||
@@ -294,8 +296,12 @@ function readGrant(value: unknown, net: Record<keyof TotalSide, Totals>): GrantC
   const agency = row.agency === 'NIH' ? 'nih' : 'nsf'
   const records: GrantRecord[] = []
   for (const value of row.records) {
-    const record = readRecord(value, agency, kind)
+    const record = readRecord(value, agency)
     if (!record) return undefined
+    if (kind === 'modification') {
+      record.fields = record.fields.filter((field) => field.before !== field.after)
+      if (!record.fields.length) continue
+    } else if (!record.fields.length) return undefined
     records.push(record)
   }
   const fields = snapshotFields(before, after)
@@ -303,7 +309,8 @@ function readGrant(value: unknown, net: Record<keyof TotalSide, Totals>): GrantC
   for (const totals of [net[row.agency], net.combined]) {
     for (const scope of SCOPES) {
       const delta = totals[scope]
-      delta.grants += Number(after?.[scope] ?? false) - Number(before?.[scope] ?? false)
+      if (before?.[scope]) delta.before++
+      if (after?.[scope]) delta.after++
       const previous = before ? before[`${scope}_dollars`] : 0
       const next = after ? after[`${scope}_dollars`] : 0
       delta.cents =
@@ -369,9 +376,11 @@ export function parseGrantDiff(value: unknown, releaseId: string): GrantDiff | u
       for (const scope of SCOPES) {
         const previous = before[agency]?.[scope]
         const next = after[agency]?.[scope]
-        if (!previous || !next) continue
         const delta = net[agency][scope]
-        if (next.grants - previous.grants !== delta.grants) return undefined
+        if (previous && delta.before > previous.grants) return undefined
+        if (next && delta.after > next.grants) return undefined
+        if (!previous || !next) continue
+        if (next.grants - previous.grants !== delta.after - delta.before) return undefined
         if (
           previous.cents !== null &&
           next.cents !== null &&
