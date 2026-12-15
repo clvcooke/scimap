@@ -129,9 +129,7 @@ function readTotals(value: unknown): Totals | null | undefined {
   }
   const current = read(totals?.current)
   const cumulative = read(totals?.cumulative)
-  if (!current || !cumulative) return undefined
-  const result = { current, cumulative }
-  return validTotals(result) ? result : undefined
+  return current && cumulative ? { current, cumulative } : undefined
 }
 
 function readSide(value: unknown): TotalSide | null | undefined {
@@ -141,22 +139,24 @@ function readSide(value: unknown): TotalSide | null | undefined {
   const NIH = readTotals(side?.NIH)
   const NSF = readTotals(side?.NSF)
   if (combined === undefined || NIH === undefined || NSF === undefined) return undefined
-  if (combined && NIH && NSF) {
+  const result = { combined, NIH, NSF }
+  return validSide(result) ? result : undefined
+}
+
+function validSide({ combined, NIH, NSF }: TotalSide) {
+  if (!validTotals(combined) || !validTotals(NIH) || !validTotals(NSF)) return false
+  if (!combined || (!NIH && !NSF)) return true
+  const remaining = structuredClone(combined)
+  for (const agency of [NIH, NSF]) {
+    if (!agency) continue
     for (const scope of SCOPES) {
-      const total = combined[scope]
-      const nih = NIH[scope]
-      const nsf = NSF[scope]
-      if (total.grants !== nih.grants + nsf.grants) return undefined
-      if (
-        total.cents !== null &&
-        nih.cents !== null &&
-        nsf.cents !== null &&
-        total.cents !== nih.cents + nsf.cents
-      )
-        return undefined
+      const total = remaining[scope]
+      const { grants, cents } = agency[scope]
+      total.grants -= grants
+      total.cents = total.cents === null || cents === null ? null : total.cents - cents
     }
   }
-  return { combined, NIH, NSF }
+  return validTotals(remaining) && (!NIH || !NSF || remaining.cumulative.grants === 0)
 }
 
 function changeAmount(
@@ -376,10 +376,10 @@ export function parseGrantDiff(value: unknown, releaseId: string): GrantDiff | u
       changes.push(grant)
     }
     if (CATEGORIES.some((kind) => tally[kind] !== counts[`${kind}s`])) return undefined
+    if (!validSide(remaining.before) || !validSide(remaining.after)) return undefined
     for (const agency of AGENCIES) {
       const previous = remaining.before[agency]
       const next = remaining.after[agency]
-      if (!validTotals(previous) || !validTotals(next)) return undefined
       if (!previous || !next) continue
       for (const scope of SCOPES) {
         const a = previous[scope]

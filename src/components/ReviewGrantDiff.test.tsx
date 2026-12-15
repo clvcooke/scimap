@@ -216,6 +216,59 @@ it('shows an added NSF restoration event without unchanged fields', async () => 
 const zero = example.totals.before.NSF
 const emptySide = { NIH: zero, NSF: zero, combined: zero }
 const unknownSide = { NIH: null, NSF: null, combined: null }
+const one = example.totals.before.NIH
+
+it.each([
+  { NIH: one, NSF: null, combined: zero },
+  { NIH: null, NSF: example.totals.after.NIH, combined: one },
+  { NIH: one, NSF: null, combined: { ...one, cumulative: { grants: 1, dollars: '120.01' } } },
+])('rejects impossible partial agency totals even without grant changes ($#)', async (side) => {
+  await review({
+    ...example,
+    totals: { before: side, after: side },
+    counts: { ...example.counts, modifications: 0 },
+    grants: [],
+  })
+  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+})
+
+it('rejects an NIH change when NSF already accounts for every combined grant', async () => {
+  const side = { NIH: null, NSF: one, combined: one }
+  await review({
+    ...example,
+    totals: { before: side, after: side },
+    grants: [{ ...restoration, after: restoration.before }],
+  })
+  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+})
+
+it('rejects candidate totals smaller than NSF even without a baseline', async () => {
+  await review({
+    ...example,
+    baseline_release_id: null,
+    totals: { before: null, after: { NIH: null, NSF: one, combined: zero } },
+    status: 'not_available',
+    reason: 'public_baseline_unavailable',
+    counts: null,
+    grants: null,
+  })
+  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+})
+
+it('allows a negative funding remainder without displaying inferred NSF totals', async () => {
+  const two = { grants: 2, dollars: '100.00' }
+  const side = { NIH: one, NSF: null, combined: { current: two, cumulative: two } }
+  await review({
+    ...example,
+    totals: { before: side, after: side },
+    counts: { ...example.counts, modifications: 0 },
+    grants: [],
+  })
+  expect(
+    screen.getByRole('row', { name: 'Current funding loss Unavailable Unavailable Unavailable' }),
+  ).toBeInTheDocument()
+  expect(screen.getByText(/No grant changes were found/)).toBeInTheDocument()
+})
 
 it.each([
   { before: emptySide, after: emptySide },
