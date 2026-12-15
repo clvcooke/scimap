@@ -55,9 +55,14 @@ and insertions. Use **Next page** and **Previous page** to review all grant IDs.
 grants, not changed fields.
 
 The totals are the published organization totals. NIH totals count subaward records, so they can
-differ from the number of grants listed. The page does not reconcile the two. It does check that
-combined grant counts equal NIH plus NSF, and that combined dollars are within one cent of that
-sum, because each total is rounded separately. Unknown amounts are not zero.
+differ from the number of grants listed. The page does not reconcile the two. If known totals
+changed but no grant changes are listed, the page keeps the comparison visible and says to check the
+release before approving.
+
+The page does check that combined grant counts equal NIH plus NSF, and that combined dollars are
+within one cent of that sum, because each total is rounded separately. If one agency is missing, the
+combined totals must still leave possible values for it. Unknown amounts are not zero, and the page
+does not fill them in.
 
 Only this page downloads the grant rows (`tables/grant_changes.json`), and it verifies their
 SHA-256 against the manifest. If the file is missing, altered, or does not match the published

@@ -147,13 +147,19 @@ function readSide(value: unknown): TotalSide | null | undefined {
 /** Each total is rounded to cents separately, so combined dollars may be one cent off the agency sum. */
 function validSide({ combined, NIH, NSF }: TotalSide) {
   if (!validTotals(combined) || !validTotals(NIH) || !validTotals(NSF)) return false
-  if (!combined || !NIH || !NSF) return true
-  return SCOPES.every((scope) => {
-    const [total, nih, nsf] = [combined[scope], NIH[scope], NSF[scope]]
-    if (total.grants !== nih.grants + nsf.grants) return false
-    if (total.cents === null || nih.cents === null || nsf.cents === null) return true
-    return Math.abs(total.cents - nih.cents - nsf.cents) <= 1
-  })
+  if (!combined || (!NIH && !NSF)) return true
+  const remaining = structuredClone(combined)
+  for (const agency of [NIH, NSF]) {
+    if (!agency) continue
+    for (const scope of SCOPES) {
+      const total = remaining[scope]
+      const { grants, cents } = agency[scope]
+      if (grants === 0) continue
+      total.grants -= grants
+      total.cents = total.cents === null || cents === null ? null : total.cents - cents
+    }
+  }
+  return validTotals(remaining, 1) && (!NIH || !NSF || remaining.cumulative.grants === 0)
 }
 
 function changeAmount(
@@ -260,12 +266,12 @@ function readRecord(value: unknown, agency: ReviewAgency): GrantRecord | undefin
   return undefined
 }
 
-function validTotals(totals: Totals | null) {
+function validTotals(totals: Totals | null, toleranceCents = 0) {
   if (!totals) return true
   if (totals.current.grants > totals.cumulative.grants) return false
   return SCOPES.every((scope) => {
     const { grants, cents } = totals[scope]
-    return grants >= 0 && (grants > 0 || cents === null || cents === 0)
+    return grants >= 0 && (grants > 0 || cents === null || Math.abs(cents) <= toleranceCents)
   })
 }
 

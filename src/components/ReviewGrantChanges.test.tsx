@@ -17,7 +17,7 @@ it('pages forward and back through the full comparison', () => {
       { name: 'status', label: 'Status', before: 'Disrupted', after: 'Restored' },
     ],
   }))
-  render(<ReviewGrantChanges changes={changes} />)
+  render(<ReviewGrantChanges changes={changes} totalsChanged />)
   expect(screen.getByRole('status')).toHaveTextContent('Showing 1–25 of 26 changed grants')
   expect(screen.getByText('Modifications (25)')).toBeInTheDocument()
   expect(screen.queryByRole('rowheader', { name: /example-125/ })).not.toBeInTheDocument()

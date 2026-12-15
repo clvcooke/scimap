@@ -18,7 +18,13 @@ const LABELS: Record<GrantChangeKind, string> = {
 const PAGE_SIZE = 25
 const count = (value: number) => formatNumber(value, 'exact')
 
-export function ReviewGrantChanges({ changes }: { changes: GrantChange[] }) {
+export function ReviewGrantChanges({
+  changes,
+  totalsChanged,
+}: {
+  changes: GrantChange[]
+  totalsChanged: boolean
+}) {
   const [page, setPage] = useState(0)
   const groups = useMemo(
     () =>
@@ -50,7 +56,9 @@ export function ReviewGrantChanges({ changes }: { changes: GrantChange[] }) {
       </ul>
       {changes.length === 0 ? (
         <p className="mt-3 text-sm text-gray-700">
-          No grant changes were found between these releases.
+          {totalsChanged
+            ? 'Totals changed, but no individual grant changes were listed. Check the release before approving.'
+            : 'No grant changes were found between these releases.'}
         </p>
       ) : (
         <>

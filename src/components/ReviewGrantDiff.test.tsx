@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import fixture from '@/lib/review-grant-diff.fixture.json'
 import { loadReviewSummary } from '@/lib/review-summary'
@@ -10,6 +10,9 @@ afterEach(cleanup)
 
 const example = { ...fixture.grant_diff, grants: fixture.grant_changes }
 const CHANGES_PATH = 'tables/grant_changes.json'
+const NO_CHANGES = 'No grant changes were found between these releases.'
+const TOTALS_ONLY =
+  'Totals changed, but no individual grant changes were listed. Check the release before approving.'
 
 interface ReviewOptions {
   id?: string
@@ -171,7 +174,27 @@ it('shows a finished empty comparison as zero', async () => {
     grants: [],
   })
   expect(screen.getByText('Deletions (0)')).toBeInTheDocument()
-  expect(screen.getByText(/No grant changes were found/)).toBeInTheDocument()
+  expect(screen.getByText(NO_CHANGES)).toBeInTheDocument()
+  expect(screen.queryByText(/Totals changed/)).toBeNull()
+})
+
+it.each([
+  ['NIH', 'current', { grants: 0, dollars: '0.00' }],
+  ['NSF', 'cumulative', { grants: 2, dollars: '120.00' }],
+  ['combined', 'current', { grants: 1, dollars: '120.50' }],
+  ['combined', 'cumulative', { grants: 1, dollars: '119.50' }],
+])('warns when %s %s totals change but no grants are listed', async (agency, scope, changed) => {
+  const before = { NIH: null, NSF: null, combined: null, [agency]: example.totals.before.NIH }
+  const after = { ...before, [agency]: { ...example.totals.before.NIH, [scope]: changed } }
+  await review({
+    ...example,
+    totals: { before, after },
+    counts: { ...example.counts, modifications: 0 },
+    grants: [],
+  })
+  expect(screen.getByText(TOTALS_ONLY)).toBeInTheDocument()
+  expect(screen.queryByText(NO_CHANGES)).toBeNull()
+  expect(screen.getByText('Deletions (0)')).toBeInTheDocument()
 })
 
 it('keeps known candidate totals without turning a missing baseline into zero', async () => {
@@ -273,6 +296,80 @@ it('validates compatible partial releases without filling missing agency values'
   expect(
     screen.getByRole('row', { name: 'Current grants Unavailable 0 Unavailable' }),
   ).toBeInTheDocument()
+})
+
+it.each([
+  { NIH: one, NSF: null, combined: zero },
+  { NIH: null, NSF: example.totals.after.NIH, combined: one },
+  { NIH: one, NSF: null, combined: { ...one, cumulative: { grants: 1, dollars: '120.02' } } },
+  { NIH: null, NSF: one, combined: { ...one, current: { grants: 1, dollars: '119.98' } } },
+])('rejects impossible partial agency totals even without grant changes ($#)', async (side) => {
+  await review({
+    ...example,
+    totals: { before: side, after: side },
+    counts: { ...example.counts, modifications: 0 },
+    grants: [],
+  })
+  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+})
+
+it('rejects candidate totals smaller than NSF even without a baseline', async () => {
+  await review({
+    ...example,
+    baseline_release_id: null,
+    totals: { before: null, after: { NIH: null, NSF: one, combined: zero } },
+    status: 'not_available',
+    reason: 'public_baseline_unavailable',
+    counts: null,
+    grants: null,
+  })
+  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+})
+
+it('allows a negative funding remainder without displaying inferred NSF totals', async () => {
+  const two = { grants: 2, dollars: '100.00' }
+  const side = { NIH: one, NSF: null, combined: { current: two, cumulative: two } }
+  await review({
+    ...example,
+    totals: { before: side, after: side },
+    counts: { ...example.counts, modifications: 0 },
+    grants: [],
+  })
+  expect(
+    screen.getByRole('row', { name: 'Current funding loss Unavailable Unavailable Unavailable' }),
+  ).toBeInTheDocument()
+})
+
+describe.each([
+  ['NIH', 'current'],
+  ['NIH', 'cumulative'],
+  ['NSF', 'current'],
+  ['NSF', 'cumulative'],
+])('with unknown funding for zero %s %s grants', (agency, scope) => {
+  const load = (dollars: string) => {
+    const side = {
+      NIH: one,
+      NSF: one,
+      [agency]: { ...zero, [scope]: { grants: 0, dollars: null } },
+      combined: { ...one, [scope]: { grants: 1, dollars } },
+    }
+    return review({
+      ...example,
+      totals: { before: side, after: side },
+      counts: { ...example.counts, modifications: 0 },
+      grants: [],
+    })
+  }
+
+  it('accepts a one-cent rounding gap', async () => {
+    await load('120.01')
+    expect(screen.getByText(NO_CHANGES)).toBeInTheDocument()
+  })
+
+  it('rejects a two-cent mismatch', async () => {
+    await load('120.02')
+    expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+  })
 })
 
 it.each([
