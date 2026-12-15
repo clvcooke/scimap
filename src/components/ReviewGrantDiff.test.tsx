@@ -302,6 +302,48 @@ it.each([
   expect(screen.queryByRole('region', { name: 'Grant counts and funding losses' })).toBeNull()
 })
 
+it('rejects a penny left over after accounting for every Current grant on both sides', async () => {
+  const totals = structuredClone(example.totals)
+  for (const agency of ['NIH', 'combined'] as const) {
+    totals.before[agency].current.dollars = '120.01'
+    totals.after[agency].current.dollars = '0.01'
+  }
+  await review({ ...example, totals })
+  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+})
+
+it('rejects a Current grant when the only Cumulative grant was already restored', async () => {
+  await review({
+    ...example,
+    totals: unchanged,
+    grants: [{ ...restoration, before: restoration.after }],
+  })
+  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+})
+
+it('checks fully accounted Cumulative dollars even without baseline agency totals', async () => {
+  const cumulative = { grants: 1, dollars: '120.01' }
+  const after = { ...unknownSide, NIH: { ...example.totals.after.NIH, cumulative } }
+  await review({ ...example, totals: { before: unknownSide, after } })
+  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+})
+
+it('keeps unchanged grants and their funding in the displayed release totals', async () => {
+  const two = { grants: 2, dollars: '150.00' }
+  const before = { current: two, cumulative: two }
+  const after = { current: { grants: 1, dollars: '30.00' }, cumulative: two }
+  await review({
+    ...example,
+    totals: {
+      before: { ...emptySide, NIH: before, combined: before },
+      after: { ...emptySide, NIH: after, combined: after },
+    },
+  })
+  expect(screen.getAllByRole('row', { name: 'Current funding loss $150 $30 -$120' })).toHaveLength(
+    2,
+  )
+})
+
 it('rejects combined totals a cent high on both sides despite a correct net change', async () => {
   const totals = structuredClone(example.totals)
   totals.before.combined.current.dollars = '120.01'

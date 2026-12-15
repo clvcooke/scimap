@@ -261,18 +261,28 @@ function readRecord(value: unknown, agency: ReviewAgency): GrantRecord | undefin
   return undefined
 }
 
-type ChangedTotals = Record<keyof Totals, { before: number; after: number; cents: number | null }>
-
-function emptyTotals(): ChangedTotals {
-  return {
-    current: { before: 0, after: 0, cents: 0 },
-    cumulative: { before: 0, after: 0, cents: 0 },
+function subtractSnapshot(totals: Totals | null, snapshot: Snapshot | null) {
+  if (!totals || !snapshot) return
+  for (const scope of SCOPES) {
+    const remaining = totals[scope]
+    if (snapshot[scope]) remaining.grants--
+    const amount = snapshot[`${scope}_dollars`]
+    remaining.cents = remaining.cents === null || amount === null ? null : remaining.cents - amount
   }
+}
+
+function validRemainder(totals: Totals | null) {
+  if (!totals) return true
+  if (totals.current.grants > totals.cumulative.grants) return false
+  return SCOPES.every((scope) => {
+    const { grants, cents } = totals[scope]
+    return grants >= 0 && (grants > 0 || cents === null || cents === 0)
+  })
 }
 
 function readGrant(
   value: unknown,
-  net: Record<keyof TotalSide, ChangedTotals>,
+  remaining: { before: TotalSide; after: TotalSide },
 ): GrantChange | undefined {
   const row = object(value)
   if (
@@ -306,18 +316,9 @@ function readGrant(
   }
   const fields = snapshotFields(before, after)
   if (!fields.length && !records.length) return undefined
-  for (const totals of [net[row.agency], net.combined]) {
-    for (const scope of SCOPES) {
-      const delta = totals[scope]
-      if (before?.[scope]) delta.before++
-      if (after?.[scope]) delta.after++
-      const previous = before ? before[`${scope}_dollars`] : 0
-      const next = after ? after[`${scope}_dollars`] : 0
-      delta.cents =
-        delta.cents === null || previous === null || next === null
-          ? null
-          : delta.cents + (next - previous)
-    }
+  for (const key of [row.agency, 'combined'] as const) {
+    subtractSnapshot(remaining.before[key], before)
+    subtractSnapshot(remaining.after[key], after)
   }
   const institutions = [
     ...new Set([...(after?.institutions ?? []), ...(before?.institutions ?? [])]),
@@ -361,9 +362,9 @@ export function parseGrantDiff(value: unknown, releaseId: string): GrantDiff | u
     changes = []
     const seen = new Set<string>()
     const tally = { modification: 0, insertion: 0, deletion: 0 }
-    const net = { NIH: emptyTotals(), NSF: emptyTotals(), combined: emptyTotals() }
+    const remaining = structuredClone({ before, after })
     for (const value of raw.grants) {
-      const grant = readGrant(value, net)
+      const grant = readGrant(value, remaining)
       if (!grant) return undefined
       const key = `${grant.agency}:${grant.grantId}`
       if (seen.has(key)) return undefined
@@ -373,21 +374,15 @@ export function parseGrantDiff(value: unknown, releaseId: string): GrantDiff | u
     }
     if (CATEGORIES.some((kind) => tally[kind] !== counts[`${kind}s`])) return undefined
     for (const agency of AGENCIES) {
+      const previous = remaining.before[agency]
+      const next = remaining.after[agency]
+      if (!validRemainder(previous) || !validRemainder(next)) return undefined
+      if (!previous || !next) continue
       for (const scope of SCOPES) {
-        const previous = before[agency]?.[scope]
-        const next = after[agency]?.[scope]
-        const delta = net[agency][scope]
-        if (previous && delta.before > previous.grants) return undefined
-        if (next && delta.after > next.grants) return undefined
-        if (!previous || !next) continue
-        if (next.grants - previous.grants !== delta.after - delta.before) return undefined
-        if (
-          previous.cents !== null &&
-          next.cents !== null &&
-          delta.cents !== null &&
-          next.cents - previous.cents !== delta.cents
-        )
-          return undefined
+        const a = previous[scope]
+        const b = next[scope]
+        if (a.grants !== b.grants) return undefined
+        if (a.cents !== null && b.cents !== null && a.cents !== b.cents) return undefined
       }
     }
   } else if (
