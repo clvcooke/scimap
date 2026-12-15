@@ -302,6 +302,62 @@ it.each([
   expect(screen.queryByRole('region', { name: 'Grant counts and funding losses' })).toBeNull()
 })
 
+it('rejects a penny attributed to a restored grant even when Current totals agree', async () => {
+  const totals = structuredClone(example.totals)
+  totals.after.NIH.current.dollars = '0.01'
+  totals.after.combined.current.dollars = '0.01'
+  const after = { ...restoration.after, current_dollars: '0.01' }
+  await review({ ...example, totals, grants: [{ ...restoration, after }] })
+  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+})
+
+it.each(['current_dollars', 'cumulative_dollars'])(
+  'rejects nonzero excluded %s independently of available totals',
+  async (field) => {
+    const before = {
+      ...restoration.after,
+      cumulative: false,
+      cumulative_dollars: '0.00',
+      [field]: '-0.01',
+    }
+    await review({
+      ...example,
+      totals: { ...example.totals, before: unknownSide },
+      grants: [{ ...restoration, before }],
+    })
+    expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+  },
+)
+
+it('rejects nonzero funding for zero NSF grants without a comparison', async () => {
+  const NSF = { ...zero, cumulative: { grants: 0, dollars: '0.01' } }
+  await review({
+    ...example,
+    baseline_release_id: null,
+    totals: { before: null, after: { ...unknownSide, NSF } },
+    status: 'not_available',
+    reason: 'public_baseline_unavailable',
+    counts: null,
+    grants: null,
+  })
+  expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Grant counts and funding losses' })).toBeNull()
+})
+
+it('preserves unknown funding for a restored grant and zero Current grants', async () => {
+  const missing = { ...example.totals.after.NIH, current: { grants: 0, dollars: null } }
+  const after = { ...restoration.after, current_dollars: null }
+  await review({
+    ...example,
+    totals: { ...example.totals, after: { ...emptySide, NIH: missing, combined: missing } },
+    grants: [{ ...restoration, after }],
+  })
+  expect(
+    screen.getAllByRole('row', { name: 'Current funding loss $120 Unavailable Unavailable' }),
+  ).toHaveLength(2)
+  expect(screen.getByText('After: Not recorded')).toBeInTheDocument()
+})
+
 it('rejects a penny left over after accounting for every Current grant on both sides', async () => {
   const totals = structuredClone(example.totals)
   for (const agency of ['NIH', 'combined'] as const) {

@@ -123,18 +123,15 @@ function readTotals(value: unknown): Totals | null | undefined {
     const row = object(item)
     const grants = row?.grants
     const amount = cents(row?.dollars)
-    return typeof grants === 'number' &&
-      Number.isSafeInteger(grants) &&
-      grants >= 0 &&
-      amount !== undefined
+    return typeof grants === 'number' && Number.isSafeInteger(grants) && amount !== undefined
       ? { grants, cents: amount }
       : undefined
   }
   const current = read(totals?.current)
   const cumulative = read(totals?.cumulative)
-  return current && cumulative && current.grants <= cumulative.grants
-    ? { current, cumulative }
-    : undefined
+  if (!current || !cumulative) return undefined
+  const result = { current, cumulative }
+  return validTotals(result) ? result : undefined
 }
 
 function readSide(value: unknown): TotalSide | null | undefined {
@@ -189,6 +186,11 @@ function readSnapshot(value: unknown): Snapshot | null | undefined {
   const current = cents(row.current_dollars)
   const cumulative = cents(row.cumulative_dollars)
   if (current === undefined || cumulative === undefined) return undefined
+  if (
+    (!row.current && current !== null && current !== 0) ||
+    (!row.cumulative && cumulative !== null && cumulative !== 0)
+  )
+    return undefined
   return {
     institutions: row.institutions,
     current: row.current,
@@ -264,14 +266,15 @@ function readRecord(value: unknown, agency: ReviewAgency): GrantRecord | undefin
 function subtractSnapshot(totals: Totals | null, snapshot: Snapshot | null) {
   if (!totals || !snapshot) return
   for (const scope of SCOPES) {
+    if (!snapshot[scope]) continue
     const remaining = totals[scope]
-    if (snapshot[scope]) remaining.grants--
+    remaining.grants--
     const amount = snapshot[`${scope}_dollars`]
     remaining.cents = remaining.cents === null || amount === null ? null : remaining.cents - amount
   }
 }
 
-function validRemainder(totals: Totals | null) {
+function validTotals(totals: Totals | null) {
   if (!totals) return true
   if (totals.current.grants > totals.cumulative.grants) return false
   return SCOPES.every((scope) => {
@@ -376,7 +379,7 @@ export function parseGrantDiff(value: unknown, releaseId: string): GrantDiff | u
     for (const agency of AGENCIES) {
       const previous = remaining.before[agency]
       const next = remaining.after[agency]
-      if (!validRemainder(previous) || !validRemainder(next)) return undefined
+      if (!validTotals(previous) || !validTotals(next)) return undefined
       if (!previous || !next) continue
       for (const scope of SCOPES) {
         const a = previous[scope]
