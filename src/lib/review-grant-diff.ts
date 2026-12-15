@@ -152,6 +152,7 @@ function validSide({ combined, NIH, NSF }: TotalSide) {
     for (const scope of SCOPES) {
       const total = remaining[scope]
       const { grants, cents } = agency[scope]
+      if (grants === 0) continue
       total.grants -= grants
       total.cents = total.cents === null || cents === null ? null : total.cents - cents
     }

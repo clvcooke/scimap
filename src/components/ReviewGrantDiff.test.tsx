@@ -224,6 +224,30 @@ const unknownFunding = { grants: 1, dollars: null }
 const extraCent = { grants: 1, dollars: '120.01' }
 
 it.each([
+  ['NIH', 'current'],
+  ['NIH', 'cumulative'],
+  ['NSF', 'current'],
+  ['NSF', 'cumulative'],
+])(
+  'rejects a penny mismatch despite unknown funding for zero %s %s grants',
+  async (agency, scope) => {
+    const side = {
+      NIH: one,
+      NSF: one,
+      [agency]: { ...zero, [scope]: { grants: 0, dollars: null } },
+      combined: { ...one, [scope]: extraCent },
+    }
+    await review({
+      ...example,
+      totals: { before: side, after: side },
+      counts: { ...example.counts, modifications: 0 },
+      grants: [],
+    })
+    expect(screen.getByText(/grant-level comparison .* could not be read/)).toBeInTheDocument()
+  },
+)
+
+it.each([
   { before: nihOnly, after: nsfOnly },
   { before: nsfOnly, after: nihOnly },
   {
