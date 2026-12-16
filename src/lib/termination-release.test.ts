@@ -1,4 +1,5 @@
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import { getTerminationReleaseSource } from './termination-preview'
 import {
   loadTerminationRelease,
   loadTerminationReleaseById,
@@ -12,8 +13,8 @@ async function hash(text: string) {
     (n) => n.toString(16).padStart(2, '0'),
   ).join('')
 }
-async function fixture(id = 'test-a') {
-  const base = `https://data.scienceimpacts.org/terminations/releases/${id}/`
+async function fixture(id = 'test-a', root = 'https://data.scienceimpacts.org/terminations') {
+  const base = `${root}/releases/${id}/`
   const row = {
     id: '01',
     name: 'Alabama',
@@ -85,6 +86,73 @@ async function fixture(id = 'test-a') {
   }) as unknown as typeof fetch
   return { base, manifest, bodies, seal, fetcher }
 }
+describe('staging selection', () => {
+  const origin = 'https://pub-cab794f486094a0ab3ede3e7ceb28ab4.r2.dev'
+  const pointer = `${origin}/terminations/staging-release.json`
+  const location = { hostname: 'terminations-staging.scimap.pages.dev', search: '' }
+  const id = 'staging-123-1'
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('loads the selected staging release on a fresh visit but honors explicit previews', async () => {
+    vi.stubGlobal('window', { location })
+    const f = await fixture(id, origin)
+    f.bodies[pointer] = f.bodies['/selection.json']!
+    const source = getTerminationReleaseSource(location, '/selection.json')
+    expect(source).toBe(pointer)
+    const release = await loadTerminationRelease(pointer, f.fetcher)
+    expect(release.baseUrl).toBe(f.base)
+    expect(
+      getTerminationReleaseSource({ ...location, search: '?release=test-a' }, undefined),
+    ).toEqual({ releaseId: 'test-a' })
+  })
+
+  it.each(['scienceimpacts.org', 'other.scimap.pages.dev', 'localhost'])(
+    'blocks the staging pointer and staging manifests on ordinary selections at %s',
+    async (hostname) => {
+      vi.stubGlobal('window', { location: { hostname } })
+      const f = await fixture(id, origin)
+      await expect(loadTerminationRelease(pointer, f.fetcher)).rejects.toThrow(
+        'Invalid termination selection',
+      )
+      expect(f.fetcher).not.toHaveBeenCalled()
+      await expect(loadTerminationRelease('/selection.json', f.fetcher)).rejects.toThrow(
+        'Invalid termination selection',
+      )
+      expect(f.fetcher).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  const production = 'https://data.scienceimpacts.org/terminations/releases'
+  it.each([
+    ['daily', `${production}/daily/manifest.json`],
+    [id, `${production}/${id}/manifest.json`],
+    [id, `${origin}/releases/staging-456-1/manifest.json`],
+    ['staging-123-2', `${origin}/releases/staging-123-2/manifest.json`],
+  ])(
+    'rejects staging selection %s → %s before fetching the manifest',
+    async (release_id, manifest_url) => {
+      vi.stubGlobal('window', { location })
+      const f = await fixture(id, origin)
+      f.bodies[pointer] = JSON.stringify({ schema_version: 1, release_id, manifest_url })
+      await expect(loadTerminationRelease(pointer, f.fetcher)).rejects.toThrow(
+        'Invalid termination selection',
+      )
+      expect(f.fetcher).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('verifies both staging manifest checksum and release identity', async () => {
+    vi.stubGlobal('window', { location })
+    const f = await fixture(id, origin)
+    f.bodies[pointer] = f.bodies['/selection.json']!
+    f.manifest.release_id = 'staging-456-1'
+    await f.seal()
+    await expect(loadTerminationRelease(pointer, f.fetcher)).rejects.toThrow('checksum')
+    f.bodies[pointer] = f.bodies['/selection.json']!
+    await expect(loadTerminationRelease(pointer, f.fetcher)).rejects.toThrow('identity mismatch')
+  })
+})
+
 describe('atomic termination release loading', () => {
   it('keeps tables, tiles and downloads on one verified selection even if the pointer changes during loading', async () => {
     const a = await fixture(),

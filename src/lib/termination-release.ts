@@ -1,6 +1,12 @@
 import type { GrantTermination } from '@/data/grant-losses'
 import type { LossGeoLevel } from './map-shared'
-import { DATA_ROOT, isTerminationReleaseId, releaseManifestUrl } from './termination-release-url'
+import {
+  DATA_ROOT,
+  isTerminationReleaseId,
+  releaseManifestUrl,
+  STAGING_HOST,
+  STAGING_SELECTION_URL,
+} from './termination-release-url'
 import POINT_POLICY from './termination-point-policy.json'
 
 export interface RegionRow {
@@ -188,6 +194,9 @@ export async function loadTerminationRelease(
   fetcher: typeof fetch = fetch,
   signal?: AbortSignal,
 ): Promise<TerminationRelease> {
+  const staging = window.location.hostname === STAGING_HOST
+  if (staging !== (selectionUrl === STAGING_SELECTION_URL))
+    throw new Error('Invalid termination selection')
   const selection = (await fetchJson(selectionUrl, fetcher, signal)) as {
     schema_version: number
     manifest_url: string
@@ -197,8 +206,11 @@ export async function loadTerminationRelease(
   if (
     selection.schema_version !== 1 ||
     typeof selection.manifest_url !== 'string' ||
-    !selection.manifest_url.startsWith(DATA_ROOT) ||
-    selection.manifest_url !== `${DATA_ROOT}${selection.release_id}/manifest.json`
+    selection.manifest_url !== releaseManifestUrl(selection.release_id) ||
+    // Maps publishes only first attempts; explicit previews can still inspect other attempts.
+    (staging
+      ? !/^staging-[1-9][0-9]*-1$/.test(selection.release_id)
+      : !selection.manifest_url.startsWith(DATA_ROOT))
   )
     throw new Error('Invalid termination selection')
   const manifest = await verifiedJson(
