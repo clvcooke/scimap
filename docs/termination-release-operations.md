@@ -1,8 +1,9 @@
 # Termination release selection
 
-The grants page and grants preview in `/maps` load one checksummed manifest and its
-JSON artifacts before displaying data. They share the same selection for a page
-session. Table CSV exports include the release ID; scientific downloads point to
+The grants page and grants preview in `/maps` share one release per page session.
+They verify the map tables and institution data against the release manifest before
+displaying data. When a selection pointer is used, they also verify the manifest
+against the pointer’s checksum. Table CSV exports include the release ID; scientific downloads point to
 that same release. A reload reads the selection again. There is no bundled-data
 fallback after a failed request, so partial or mixed releases are never displayed.
 
@@ -42,6 +43,49 @@ The manifest must report the requested ID and pass the same validation as the
 normal selection path. JSON artifact hashes are still checked against that
 manifest, and tile and download URLs stay in that release. An invalid, missing
 or corrupt release shows an error rather than falling back to another dataset.
+
+On those preview hosts only, `/grants?release=staging-<run-id>-<attempt>` and
+`/review/staging-<run-id>-<attempt>` read the staging bucket when both parts are numeric.
+Production ignores the grants override and refuses the staging review. Other IDs,
+including the published baseline, still use production data.
+
+### Live staging acceptance (pending after branch CI)
+
+The synthetic reader test is not a live staging run. Record the validated commit pins for the
+`SciMap_Maps` producer and the site preview. Use the vetted staging workflow with the latest
+published production dataset as a read-only baseline. Record the workflow run URL and actual
+production release ID. Verify that the staging Slack card links to the working preview and that
+its Before and After IDs match the baseline and staging candidate. Check the totals and grant rows
+below, and record the preview URL and Slack permalink. Do not change production selection.
+
+### Review grant differences
+
+Open `/review/<release-id>` with the exact candidate ID. Check the **Before** and **After**
+release IDs above the grant totals. **Change** shows After minus Before for grant counts and
+funding losses in dollars. The aggregate summary below may use a different reference.
+Current covers grants still disrupted;
+Cumulative also includes previously disrupted grants that were restored. A deletion is a grant
+missing from the newer dataset, not a restoration. The table lists deletions first, then modifications
+and insertions. Use **Next page** and **Previous page** to review all grant IDs. Each category
+counts a grant ID once per agency, regardless of how many fields changed.
+
+The totals are the published organization totals. NIH totals count subaward records, so they can
+differ from the number of grants listed. The page does not sum changed rows to reconstruct totals.
+If the available totals imply a change but no grant changes are listed, overall or for that agency,
+the page keeps the comparison visible and says to check the release before approving.
+
+The page does check that combined grant counts equal NIH plus NSF, and that combined dollars are
+within one cent of that sum, because each total is rounded separately. If one agency is missing, the
+combined totals must still leave possible values for it. Unknown amounts are not zero, and the page
+does not fill them in.
+
+Only this page downloads the grant rows (`tables/grant_changes.json`), and it verifies their
+SHA-256 against the manifest. If the file is missing, altered, or does not match the published
+counts, the page says the grant-level comparison is unavailable. That does not mean zero changes.
+
+A release without grant-level comparison data is not evidence of zero changes. The older
+aggregate comparison and source checks are still shown when present. The review page does not
+approve or select a release.
 
 ### One-time Cloudflare Pages setup
 

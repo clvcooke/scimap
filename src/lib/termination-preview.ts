@@ -1,4 +1,9 @@
-import { isTerminationReleaseId } from '@/lib/termination-release'
+import {
+  isPreviewHost,
+  isTerminationReleaseId,
+  STAGING_HOST,
+  STAGING_SELECTION_URL,
+} from './termination-release-url'
 
 const CANDIDATE_HOST = 'terminations-candidate.scimap.pages.dev'
 const CANDIDATE_SELECTION_URL = 'https://data.scienceimpacts.org/terminations/latest-validated.json'
@@ -13,12 +18,13 @@ export function getTerminationReleaseSource(
   { hostname, search }: Pick<Location, 'hostname' | 'search'>,
   configuredUrl: unknown,
 ): TerminationReleaseSource {
-  if (hostname === 'localhost' || hostname.endsWith('.scimap.pages.dev')) {
+  if (isPreviewHost(hostname)) {
     const releases = new URLSearchParams(search).getAll('release')
     if (releases.length === 1 && isTerminationReleaseId(releases[0]))
       return { releaseId: releases[0] }
     if (releases.length) return { rejectedRelease: releases }
   }
+  if (hostname === STAGING_HOST) return STAGING_SELECTION_URL
   if (hostname === CANDIDATE_HOST) return CANDIDATE_SELECTION_URL
   return typeof configuredUrl === 'string' && configuredUrl
     ? configuredUrl

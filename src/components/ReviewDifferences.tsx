@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { ReviewGrantDiff } from '@/components/ReviewGrantDiff'
 import { cn } from '@/lib/utils'
 import {
   agencyLabel,
@@ -298,12 +299,27 @@ function SummaryBody({
 export function ReviewDifferences({ model }: { model: ReviewLoad | { state: 'loading' } }) {
   return (
     <div className="w-full flex-1 bg-neutral-50 px-4 py-8 md:px-6 md:py-10">
-      <article className="mx-auto w-full max-w-3xl">
+      <article className="mx-auto w-full max-w-4xl">
         <h1 className="text-2xl font-bold text-brand-blue md:text-3xl">Review differences</h1>
         <p className="mt-3 text-base leading-7 text-gray-700">
-          This page compares one candidate release with its comparison reference. It does not
-          approve the data.
+          Review changes to NIH and NSF grant terminations. This page does not approve or select a
+          release.
         </p>
+        {'grantDiff' in model && model.grantDiff?.state === 'ready' && (
+          <ReviewGrantDiff key={model.releaseId} diff={model.grantDiff.diff} />
+        )}
+        {'grantDiff' in model && model.grantDiff?.state === 'unreadable' && (
+          <p className="mt-6 text-sm text-gray-800">
+            The grant-level comparison for {model.releaseId} could not be read. This does not mean
+            there were no changes.
+          </p>
+        )}
+        {model.state === 'ready' && !model.grantDiff && (
+          <p className="mt-6 text-sm text-gray-800">
+            This release only includes the older comparison summary, not grant counts or changes by
+            grant ID.
+          </p>
+        )}
         <>
           {model.state === 'loading' && (
             <p className="mt-6 text-base text-gray-700">Loading the comparison summary.</p>
@@ -326,12 +342,15 @@ export function ReviewDifferences({ model }: { model: ReviewLoad | { state: 'loa
           {model.state === 'unavailable' && (
             <div className="mt-6 space-y-3 text-base leading-7 text-gray-800">
               <p className="break-words">
-                Release {model.releaseId} does not include a comparison summary.
+                Release {model.releaseId} does not include a comparison summary for aggregate totals
+                and source checks.
               </p>
-              <p>
-                The comparison was not published with this release. This is different from a
-                finished comparison that found nothing to report.
-              </p>
+              {!model.grantDiff && (
+                <p>
+                  The comparison was not published with this release. This is different from a
+                  finished comparison that found nothing to report.
+                </p>
+              )}
             </div>
           )}
           {model.state === 'unreadable' && (
@@ -340,11 +359,19 @@ export function ReviewDifferences({ model }: { model: ReviewLoad | { state: 'loa
             </p>
           )}
           {model.state === 'ready' && (
-            <SummaryBody
-              releaseId={model.releaseId}
-              summary={model.summary}
-              candidate={model.candidate}
-            />
+            <>
+              {model.grantDiff?.state === 'ready' && (
+                <p className="mt-8 border-t border-gray-200 pt-4 text-sm text-gray-700">
+                  The original release summary below lists source checks and compares modeled totals
+                  against the run&apos;s reference, which may be a different baseline.
+                </p>
+              )}
+              <SummaryBody
+                releaseId={model.releaseId}
+                summary={model.summary}
+                candidate={model.candidate}
+              />
+            </>
           )}
         </>
       </article>

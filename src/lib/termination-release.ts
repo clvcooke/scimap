@@ -1,5 +1,12 @@
 import type { GrantTermination } from '@/data/grant-losses'
 import type { LossGeoLevel } from './map-shared'
+import {
+  DATA_ROOT,
+  isTerminationReleaseId,
+  releaseManifestUrl,
+  STAGING_HOST,
+  STAGING_SELECTION_URL,
+} from './termination-release-url'
 import POINT_POLICY from './termination-point-policy.json'
 
 export interface RegionRow {
@@ -51,7 +58,6 @@ export interface TerminationRelease {
 }
 const LEVELS: LossGeoLevel[] = ['states', 'counties', 'districts']
 const HASH = /^[a-f0-9]{64}$/
-const DATA_ROOT = 'https://data.scienceimpacts.org/terminations/releases/'
 
 export function artifactUrl(base: string, path: string) {
   if (
@@ -75,14 +81,14 @@ async function fetchJson(url: string, fetcher: typeof fetch, signal?: AbortSigna
   return JSON.parse(new TextDecoder().decode(await fetchBytes(url, fetcher, signal))) as unknown
 }
 
-async function verifiedJson(
+export async function verifiedJson(
   url: string,
   hash: string,
   fetcher: typeof fetch,
   signal?: AbortSignal,
 ): Promise<unknown> {
   if (!HASH.test(hash)) throw new Error('Missing release checksum')
-  const bytes = await fetchBytes(url, fetcher, signal)
+  const bytes = new Uint8Array(await fetchBytes(url, fetcher, signal))
   const actual = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (n) =>
     n.toString(16).padStart(2, '0'),
   ).join('')
@@ -188,6 +194,9 @@ export async function loadTerminationRelease(
   fetcher: typeof fetch = fetch,
   signal?: AbortSignal,
 ): Promise<TerminationRelease> {
+  const staging = window.location.hostname === STAGING_HOST
+  if (staging !== (selectionUrl === STAGING_SELECTION_URL))
+    throw new Error('Invalid termination selection')
   const selection = (await fetchJson(selectionUrl, fetcher, signal)) as {
     schema_version: number
     manifest_url: string
@@ -197,8 +206,11 @@ export async function loadTerminationRelease(
   if (
     selection.schema_version !== 1 ||
     typeof selection.manifest_url !== 'string' ||
-    !selection.manifest_url.startsWith(DATA_ROOT) ||
-    selection.manifest_url !== `${DATA_ROOT}${selection.release_id}/manifest.json`
+    selection.manifest_url !== releaseManifestUrl(selection.release_id) ||
+    // Maps publishes only first attempts; explicit previews can still inspect other attempts.
+    (staging
+      ? !/^staging-[1-9][0-9]*-1$/.test(selection.release_id)
+      : !selection.manifest_url.startsWith(DATA_ROOT))
   )
     throw new Error('Invalid termination selection')
   const manifest = await verifiedJson(
@@ -210,17 +222,13 @@ export async function loadTerminationRelease(
   return assembleRelease(manifest, selection.release_id, selection.manifest_url, fetcher, signal)
 }
 
-export function isTerminationReleaseId(id: unknown) {
-  return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id)
-}
-
 export async function loadTerminationReleaseById(
   releaseId: string,
   fetcher: typeof fetch = fetch,
   signal?: AbortSignal,
 ): Promise<TerminationRelease> {
-  if (!isTerminationReleaseId(releaseId)) throw new Error('Invalid preview dataset ID')
-  const manifestUrl = `${DATA_ROOT}${releaseId}/manifest.json`
+  const manifestUrl = releaseManifestUrl(releaseId)
+  if (!manifestUrl) throw new Error('Invalid preview dataset ID')
   // A pinned preview trusts the manifest at the immutable release URL, not a mutable selection.
   const manifest = await fetchJson(manifestUrl, fetcher, signal)
   return assembleRelease(manifest, releaseId, manifestUrl, fetcher, signal)

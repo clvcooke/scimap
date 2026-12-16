@@ -1,9 +1,7 @@
 import { formatCurrency, formatMetricValue } from '@/lib/constants'
+import { loadGrantDiff, type GrantDiffLoad } from '@/lib/review-grant-diff'
+import { releaseManifestUrl } from './termination-release-url'
 
-/** Public origin used by the termination release loader. This page reads one manifest and does not select a release. */
-export const RELEASE_DATA_ROOT = 'https://data.scienceimpacts.org/terminations/releases/'
-
-const RELEASE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const AGENCIES = ['nih', 'nsf'] as const
 const MEASURES = [
   'current_loss',
@@ -134,20 +132,19 @@ export interface CandidateContext {
 }
 
 export type ReviewLoad =
-  | { state: 'invalid' }
-  | { state: 'not-found' }
-  | { state: 'unavailable'; releaseId: string }
-  | { state: 'unreadable'; releaseId: string }
-  | { state: 'error' }
-  | { state: 'ready'; releaseId: string; summary: ReviewSummary; candidate: CandidateContext }
+  | { state: 'invalid' | 'not-found' | 'error' }
+  | ({ releaseId: string; grantDiff?: GrantDiffLoad } & (
+      | { state: 'unavailable' | 'unreadable' }
+      | { state: 'ready'; summary: ReviewSummary; candidate: CandidateContext }
+    ))
 
 const MEASURE_LABELS: Record<ReviewMeasure, string> = {
-  current_loss: 'current loss',
+  current_loss: 'current funding loss',
   current_econ_loss: 'current economic impact',
   current_job_loss: 'current job loss',
-  overall_loss: 'overall loss',
-  overall_econ_loss: 'overall economic impact',
-  overall_job_loss: 'overall job loss',
+  overall_loss: 'cumulative funding loss',
+  overall_econ_loss: 'cumulative economic impact',
+  overall_job_loss: 'cumulative job loss',
 }
 
 const MONTHS = [
@@ -167,17 +164,6 @@ const MONTHS = [
 
 /** Same 0.1% threshold the producer uses before listing a change. */
 export const SIGNIFICANT_CHANGE_LABEL = '0.1%'
-
-export function isReleaseId(value: string): boolean {
-  return RELEASE_ID.test(value)
-}
-
-export function releaseManifestUrl(releaseId: string): string {
-  if (!isReleaseId(releaseId)) {
-    throw new Error('Invalid release id')
-  }
-  return `${RELEASE_DATA_ROOT}${releaseId}/manifest.json`
-}
 
 function isoDate(value: unknown): string | undefined {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined
@@ -496,10 +482,11 @@ export async function loadReviewSummary(
   releaseId: string,
   fetcher: typeof fetch = fetch,
 ): Promise<ReviewLoad> {
-  if (!isReleaseId(releaseId)) return { state: 'invalid' }
+  const manifestUrl = releaseManifestUrl(releaseId)
+  if (!manifestUrl) return { state: 'invalid' }
   let response: Response
   try {
-    response = await fetcher(releaseManifestUrl(releaseId), {
+    response = await fetcher(manifestUrl, {
       cache: 'no-cache',
       credentials: 'omit',
       redirect: 'error',
@@ -518,16 +505,21 @@ export async function loadReviewSummary(
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { state: 'error' }
   const manifest = body as Record<string, unknown>
   if (manifest.release_id !== releaseId) return { state: 'error' }
-  if (!('review_summary' in manifest)) return { state: 'unavailable', releaseId }
+  const release: { releaseId: string; grantDiff?: GrantDiffLoad } = { releaseId }
+  if ('grant_diff' in manifest) {
+    const baseUrl = new URL('.', manifestUrl).href
+    release.grantDiff = await loadGrantDiff(manifest, releaseId, baseUrl, fetcher)
+  }
+  if (!('review_summary' in manifest)) return { state: 'unavailable', ...release }
   const summary = parseReviewSummary(manifest.review_summary, releaseId)
-  if (!summary) return { state: 'unreadable', releaseId }
+  if (!summary) return { state: 'unreadable', ...release }
   const candidate: CandidateContext = {}
   const asOf = isoDate(manifest.as_of)
   const reportingWeek = isoDate(manifest.reporting_week)
   // A summary built from another run's report would carry that run's cutoff.
-  if (asOf && summary.asOf && asOf !== summary.asOf) return { state: 'unreadable', releaseId }
+  if (asOf && summary.asOf && asOf !== summary.asOf) return { state: 'unreadable', ...release }
   const cutoff = asOf ?? summary.asOf
   if (cutoff) candidate.asOf = cutoff
   if (reportingWeek) candidate.reportingWeek = reportingWeek
-  return { state: 'ready', releaseId, summary, candidate }
+  return { state: 'ready', ...release, summary, candidate }
 }

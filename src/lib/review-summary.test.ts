@@ -9,9 +9,9 @@ import {
   loadReviewSummary,
   parseReviewSummary,
   referenceLabel,
-  releaseManifestUrl,
   unnamedColumnText,
 } from './review-summary'
+import { releaseManifestUrl } from './termination-release-url'
 import { REAL_CANDIDATE, REAL_CANDIDATE_ID, SYNTHETIC_NAMED_FIELDS } from './review-summary.fixture'
 
 const RELEASE_ID = '2026-11-24-daily-example'

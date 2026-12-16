@@ -41,6 +41,8 @@ function agencyCard(name: 'NIH' | 'NSF') {
 describe('review differences page', () => {
   it('shows the real candidate with its dates kept apart from the reference week', async () => {
     const { container } = await renderScenario(REAL_CANDIDATE)
+    expect(screen.getByText(/only includes the older comparison summary/)).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Grant changes' })).toBeNull()
     const candidate = screen.getByRole('region', { name: 'Candidate' })
     expect(within(candidate).getByText(REAL_CANDIDATE.id)).toBeInTheDocument()
     expect(within(candidate).getByText('November 24, 2026')).toBeInTheDocument()
@@ -58,12 +60,12 @@ describe('review differences page', () => {
       within(nih).getByRole('list', { name: 'NIH totals that changed by more than 0.1%' }),
     ).getAllByRole('listitem')
     expect(rows.map((row) => row.textContent)).toEqual([
-      'current loss-2.0%',
+      'current funding loss-2.0%',
       'current economic impact-1.9%',
       'current job loss-1.7%',
-      'overall loss-0.14%',
-      'overall economic impact-0.14%',
-      'overall job loss-0.14%',
+      'cumulative funding loss-0.14%',
+      'cumulative economic impact-0.14%',
+      'cumulative job loss-0.14%',
     ])
     expect(
       within(nih).getByText('Reference and candidate totals were not included, only the change.'),
@@ -80,7 +82,7 @@ describe('review differences page', () => {
     expect(within(nsf).queryByRole('list', { name: /totals that changed/ })).toBeNull()
 
     const glance = screen.getByRole('region', { name: 'At a glance' })
-    expect(within(glance).getByText('Largest: current loss -2.0%')).toBeInTheDocument()
+    expect(within(glance).getByText('Largest: current funding loss -2.0%')).toBeInTheDocument()
   })
 
   it('shows signed changes with reference and candidate totals only where provided', async () => {
