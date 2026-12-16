@@ -1129,7 +1129,8 @@ class PublicDiagnosticsTest(unittest.TestCase):
             for level in builder.LEVELS:
                 tile = output / f"tiles_{level}_total_v{release_id}-v2" / "0" / "0"
                 tile.mkdir(parents=True)
-                (tile / "0.pbf").write_bytes(b"tile")
+                (tile / "0.pbf").write_bytes(encode_tile(f"terminations_{level}", [tile_feature("6001", 10)]))
+                (tile.parents[1] / "metadata.json").write_text(json.dumps({"generator_options": SENTINEL}))
             (output / "terminated_grants.json").write_text("[]")
             (output / "state_total_losses.json").write_text("{}")
         else:
@@ -1153,6 +1154,36 @@ class PublicDiagnosticsTest(unittest.TestCase):
     def validate(self, release, report=None):
         with patch.object(validator, "validate_tile_content", return_value=[]), redirect_stdout(io.StringIO()):
             return validator.validate_release(release, report)
+
+    def test_layer_copy_preserves_source_and_unexpected_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory, "source")
+            destination = Path(directory, "release")
+            (source / "0").mkdir(parents=True)
+            paths = {"metadata.json", "extra.json", "0/metadata.json"}
+            for path in paths:
+                (source / path).write_text(path)
+
+            builder.copy_tile_layer(source, destination)
+
+            for path in paths:
+                self.assertEqual((source / path).read_text(), path)
+            self.assertFalse((destination / "metadata.json").exists())
+            for path in paths - {"metadata.json"}:
+                self.assertEqual((destination / path).read_text(), path)
+
+    def test_tile_inventory_matches_only_generated_tiles(self):
+        with tempfile.TemporaryDirectory() as directory:
+            release = self.build(directory, self.make_analysis(directory))
+            manifest = self.validate(release)
+            for level in builder.LEVELS:
+                root = release / "tiles" / level
+                self.assertFalse((root / "metadata.json").exists())
+                expected = encode_tile(f"terminations_{level}", [tile_feature("6001", 10)])
+                self.assertEqual((root / "0/0/0.pbf").read_bytes(), expected)
+                record = manifest["artifacts"]["tiles"][level]
+                self.assertEqual(record["file_count"], 1)
+                self.assertEqual(record["sha256"], validator.digest_tree(root)[1])
 
     def test_staged_release_contains_no_run_report_diagnostics(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -53,6 +53,18 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
+def copy_tile_layer(source, destination):
+    # Tippecanoe's layer metadata can contain local paths in generator_options.
+    def ignore(directory, names):
+        if Path(directory) == source and "metadata.json" in names:
+            metadata = source / "metadata.json"
+            if metadata.is_file() and not metadata.is_symlink():
+                return {"metadata.json"}
+        return set()
+
+    shutil.copytree(source, destination, ignore=ignore)
+
+
 def digest_tree(directory):
     digest = hashlib.sha256()
     files = sorted(path for path in directory.rglob("*") if path.is_file())
@@ -239,7 +251,7 @@ def build_release(args):
         for level, config in LEVELS.items():
             source = generated / f"tiles_{level}_total_v{args.release_id}-v2"
             destination = release / "tiles" / level
-            shutil.copytree(source, destination)
+            copy_tile_layer(source, destination)
             tile_manifest[level] = {
                 "path": f"tiles/{level}/{{z}}/{{x}}/{{y}}.pbf",
                 "layer": f"terminations_{level}",
