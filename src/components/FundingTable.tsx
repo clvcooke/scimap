@@ -167,15 +167,16 @@ function buildCsv(rows: RegionRow[], regionLabel: string): string {
 
 // --- Component ---
 
-export default function FundingTable() {
+export default function FundingTable({ rows }: { rows?: Record<GeoLevel, RegionRow[]> }) {
   const [geoLevel, setGeoLevel] = useState<GeoLevel>('counties')
   const [sortKey, setSortKey] = useState<SortKey>('total_econ_impact')
   const [sortAsc, setSortAsc] = useState(false)
 
   const config = GEO_TABLE[geoLevel]
+  const data = rows ? rows[geoLevel] : config.data
 
   const sortedRows = useMemo(() => {
-    const sorted = [...config.data]
+    const sorted = [...data]
     sorted.sort((a, b) => {
       const left = a[sortKey]
       const right = b[sortKey]
@@ -185,7 +186,7 @@ export default function FundingTable() {
       return sortAsc ? diff : -diff
     })
     return sorted
-  }, [config.data, sortKey, sortAsc])
+  }, [data, sortKey, sortAsc])
 
   function handleSort(key: SortKey) {
     if (key === sortKey) {
@@ -210,7 +211,7 @@ export default function FundingTable() {
         <p className="mb-4 text-sm text-gray-600">
           Territory populations for American Samoa, Guam, the Northern Mariana Islands, Puerto Rico, and the U.S. Virgin Islands are April 1, 2020 Census counts, not 2024 estimates.
         </p>
-        {config.data.some((row) => row.pop_2024 === null) && (
+        {data.some((row) => row.pop_2024 === null) && (
           <p className="mb-4 text-sm text-gray-600">Population: Not available means the reference data has no population for that region; it does not mean zero residents.</p>
         )}
 

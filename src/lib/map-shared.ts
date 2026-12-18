@@ -4,6 +4,7 @@ import type { StyleSpecification } from 'maplibre-gl'
 import { MVTLayer, _Tileset2D as Tileset2D } from '@deck.gl/geo-layers'
 import { LUT_BLUES, LUT_OR_RD, LUT_MAGMA_INV, LUT_SIZE, FILL_ALPHA } from './color-lut'
 import {
+  type Legislature,
   getHouseRep,
   getSenatorsList,
   formatPoliticianName,
@@ -204,6 +205,7 @@ export function getCountyName(props: TileProps): string | undefined {
 export function buildTooltipHeader(
   props: TileProps,
   geoLevel: LossGeoLevel,
+  members?: Legislature,
 ): { locationLine: string; politicianHtml: string } {
   const { stateCode, cdFp } = getLegislatorKeys(props)
   const stateAbbr = getStateAbbr(props)
@@ -225,11 +227,11 @@ export function buildTooltipHeader(
 
   let html = ''
   if (geoLevel === 'districts' && stateCode && cdFp) {
-    const rep = getHouseRep(`${stateCode}-${cdFp}`)
+    const rep = getHouseRep(`${stateCode}-${cdFp}`, members)
     if (rep) html += `<div>Rep: ${formatPoliticianName(rep.name, rep.party)}</div>`
   }
   if ((geoLevel === 'districts' || geoLevel === 'states') && stateCode) {
-    html += getSenatorsList(stateCode)
+    html += getSenatorsList(stateCode, members)
       .map((s) => `<div>Sen: ${formatPoliticianName(s.name, s.party)}</div>`)
       .join('')
   }
@@ -242,8 +244,8 @@ export function buildTooltipHeader(
  * ChoroplethMap passes its generic geo-level key; the header only branches on
  * 'counties' and 'districts', so any other key reads as a state.
  */
-export function renderNoDataTooltip(props: TileProps, geoLevel: string): string {
-  const { locationLine, politicianHtml } = buildTooltipHeader(props, geoLevel as LossGeoLevel)
+export function renderNoDataTooltip(props: TileProps, geoLevel: string, members?: Legislature): string {
+  const { locationLine, politicianHtml } = buildTooltipHeader(props, geoLevel as LossGeoLevel, members)
   return (
     `<div class="font-semibold">${locationLine}</div>` +
     politicianHtml +

@@ -1,4 +1,5 @@
 import { formatCurrency, formatNumber } from '@/lib/constants'
+import type { Legislature } from '@/lib/legislature'
 import { IDC_GEO_LEVELS, IDC_COLOR_PROPERTY } from '@/lib/idc-map-config'
 import {
   LUT_OR_RD,
@@ -43,8 +44,8 @@ const drawerConfig: BudgetDrawerConfig = {
   },
 }
 
-const renderTooltip = (p: TileProps, geoLevel: LossGeoLevel) => {
-  const { locationLine, politicianHtml } = buildTooltipHeader(p, geoLevel)
+const renderTooltip = (p: TileProps, geoLevel: LossGeoLevel, members?: Legislature) => {
+  const { locationLine, politicianHtml } = buildTooltipHeader(p, geoLevel, members)
   const econLoss = (p.IDC_econ_loss as number) ?? 0
   const jobLoss = (p.IDC_job_loss as number) ?? 0
   const idcLoss = (p.IDC_loss as number) ?? 0

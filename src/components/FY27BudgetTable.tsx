@@ -143,22 +143,23 @@ function buildCsv(rows: RegionRow[], regionLabel: string, includeRep: boolean): 
 
 // --- Component ---
 
-export default function FY27BudgetTable() {
+export default function FY27BudgetTable({ rows }: { rows?: Record<GeoLevel, RegionRow[]> }) {
   const [geoLevel, setGeoLevel] = useState<GeoLevel>('districts')
   const [sortKey, setSortKey] = useState<SortKey>('total_econ_loss')
   const [sortAsc, setSortAsc] = useState(false)
 
   const config = GEO_TABLE[geoLevel]
+  const data = rows ? rows[geoLevel] : config.data
   const showRep = geoLevel === 'districts'
 
   const sortedRows = useMemo(() => {
-    const sorted = [...config.data]
+    const sorted = [...data]
     sorted.sort((a, b) => {
       const diff = a[sortKey] - b[sortKey]
       return sortAsc ? diff : -diff
     })
     return sorted
-  }, [config.data, sortKey, sortAsc])
+  }, [data, sortKey, sortAsc])
 
   function handleSort(key: SortKey) {
     if (key === sortKey) {
