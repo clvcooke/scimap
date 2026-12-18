@@ -32,6 +32,7 @@ import {
   getLegislatorKeys,
   isNoData,
   renderNoDataTooltip,
+  type AgencyFilter,
   type MapGeoConfig,
   type TileProps,
   type LossGeoLevel,
@@ -95,8 +96,8 @@ interface ChoroplethMapProps<K extends string> {
 
   useMagma?: boolean
   colorScheme?: ColorScheme
-  /** Override the domain used for the color scale legend. */
-  colorScaleDomain?: [number, number]
+  agencyFilter?: AgencyFilter
+  agencyDomains?: Record<K, [number, number]>
   /** Extra deck.gl layers to render on top (e.g. cluster layer). */
   extraLayers?: Layer[]
   /** Click handler forwarded to DeckGL. */
@@ -137,7 +138,8 @@ export default function ChoroplethMap<K extends string>({
   layers: layersFn,
   useMagma = false,
   colorScheme,
-  colorScaleDomain,
+  agencyFilter,
+  agencyDomains,
   extraLayers = [],
   onMapClick,
   controllerDisabled = false,
@@ -225,9 +227,10 @@ export default function ChoroplethMap<K extends string>({
   const archive = useContext(MapArchiveContext)
   const config = useMemo(() => {
     const level = geoLevels[geoLevel]
-    return archive ? archive.tiles(geoLevel, level) : level
-  }, [archive, geoLevel, geoLevels])
-  const domain = colorScaleDomain ?? config.domain
+    if (archive) return archive.tiles(geoLevel, level, agencyFilter)
+    return agencyDomains ? { ...level, domain: agencyDomains[geoLevel] } : level
+  }, [archive, geoLevel, geoLevels, agencyFilter, agencyDomains])
+  const { domain } = config
   const colorScale = useMemo(() => createLogColorScale(domain), [domain])
   const dataLayers = useMemo(() => {
     if (layersFn) return layersFn(config)

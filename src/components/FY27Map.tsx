@@ -159,12 +159,10 @@ export default function FY27Map({
   const [agencyFilter, setAgencyFilter] = useState<AgencyFilter>(
     restored?.agency ?? DEFAULT_AGENCY_FILTER,
   )
-  const [geoLevel, setGeoLevel] = useState<LossGeoLevel>(
-    restored?.level ?? (scorecardFocus?.fiscalYear === 'fy27' ? scorecardFocus.level : 'districts'),
-  )
+  const geoLevel =
+    restored?.level ?? (scorecardFocus?.fiscalYear === 'fy27' ? scorecardFocus.level : 'districts')
 
   const colorProperty = FY27_COLOR_PROPERTIES[agencyFilter]
-  const colorScaleDomain = FY27_AGENCY_DOMAINS[agencyFilter][geoLevel]
   const drawerConfig = useMemo(() => buildDrawerConfig(agencyFilter), [agencyFilter])
   const renderTooltip = useMemo(() => buildRenderTooltip(agencyFilter), [agencyFilter])
 
@@ -173,7 +171,8 @@ export default function FY27Map({
       geoLevels={FY27_GEO_LEVELS}
       defaultLevel={geoLevel}
       colorProperty={colorProperty}
-      colorScaleDomain={colorScaleDomain}
+      agencyFilter={agencyFilter}
+      agencyDomains={FY27_AGENCY_DOMAINS[agencyFilter]}
       colorLUT={LUT_MAGMA_INV}
       layerId="fy27-mvt"
       useMagma
@@ -186,7 +185,6 @@ export default function FY27Map({
       initialLng={initialLng}
       initialZoom={initialZoom}
       aboutContent={aboutContent}
-      onGeoLevelChange={setGeoLevel as (level: string) => void}
       extraControls={
         <AgencyFilterControl
           value={agencyFilter}

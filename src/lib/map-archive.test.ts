@@ -30,6 +30,26 @@ describe('119th Congress snapshot', () => {
     }
   })
 
+  it.each([
+    ['baseline', 'both', 'districts', [250_000, 60_000_000]],
+    ['baseline', 'nih', 'states', [10_000, 2_500_000_000]],
+    ['baseline', 'nsf', 'counties', [0, 5_000_000]],
+    ['fy27', 'both', 'districts', [5_000_000, 500_000_000]],
+    ['fy27', 'nih', 'counties', [10_000, 10_000_000]],
+    ['fy27', 'nsf', 'counties', [10_000, 20_000_000]],
+    ['grants', 'both', 'states', [10_000, 2_500_000_000]],
+    ['grants', 'nih', 'districts', [200_000, 40_000_000]],
+    ['grants', 'nsf', 'districts', [50_000, 10_000_000]],
+    ['fy26', 'both', 'counties', [100_000, 100_000_000]],
+    ['idc', 'both', 'districts', [250_000, 50_000_000]],
+  ] as const)('keeps the 119th %s %s %s scale after a live retune', (map, agency, level, expected) => {
+    const config = snapshot(map).tiles(level, {
+      tileUrl: 'https://example.org/release', maxZoom: 9, uniqueIdProperty: 'id', label: level, domain: [1, 10],
+    }, agency)
+    expect(config.domain).toEqual(expected)
+    if (map === 'grants') expect(config.tileUrl).toBe('https://example.org/release')
+  })
+
   it('preserves archived members after the live roster changes', () => {
     const { members, outline: grantOutline } = snapshot('grants')
     expect(grantOutline).toBe(outline)
