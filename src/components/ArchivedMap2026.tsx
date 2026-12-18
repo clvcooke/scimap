@@ -14,10 +14,10 @@ import FY27Map from './FY27Map'
 import FY26Map from './FY26Map'
 import GrantsMap from './GrantsMap'
 import IDCMap from './IDCMap'
-import TerminationsTable from './TerminationsTable'
 import { TerminationReleaseDetails } from './TerminationReleaseProvider'
 import MapAttribution from './MapAttribution'
 
+const TerminationsTable = lazy(() => import('./TerminationsTable'))
 const ArchivedFundingTable = lazy(() => import('./ArchivedFundingTable'))
 const ArchivedFY27Table = lazy(() => import('./ArchivedFY27Table'))
 const maps = { baseline: SCIMap, fy27: FY27Map, fy26: FY26Map, idc: IDCMap, grants: GrantsMap }
@@ -30,16 +30,12 @@ function ArchiveContent({ map }: { map: ArchiveMap }) {
         <Map />
       </div>
       <MapAttribution />
+      {map === 'grants' && <TerminationReleaseDetails archived />}
       <Suspense fallback={<p role="status">Loading archived table…</p>}>
+        {map === 'grants' && <TerminationsTable />}
         {map === 'baseline' && <ArchivedFundingTable />}
         {map === 'fy27' && <ArchivedFY27Table />}
       </Suspense>
-      {map === 'grants' && (
-        <>
-          <TerminationReleaseDetails archived />
-          <TerminationsTable />
-        </>
-      )}
     </MapArchiveContext.Provider>
   )
 }

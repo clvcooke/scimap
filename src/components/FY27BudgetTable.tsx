@@ -2,14 +2,15 @@ import { useState, useMemo } from 'react'
 import { ChevronUp, ChevronDown, Download } from 'lucide-react'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
-import { formatCurrency, formatNumber, countyDisplayName } from '@/lib/constants'
-import type { GeoLevel } from '@/lib/constants'
+import {
+  formatCurrency,
+  formatNumber,
+  countyDisplayName,
+  GEO_LABELS,
+  type GeoLevel,
+} from '@/lib/constants'
 import { typedKeys } from '@/lib/utils'
 import { toCsv, downloadCsv } from '@/lib/csv'
-
-import statesData from '@/data/table_fy27_states.json'
-import countiesData from '@/data/table_fy27_counties.json'
-import districtsData from '@/data/table_fy27_districts.json'
 
 // --- Types ---
 
@@ -41,12 +42,6 @@ type SortKey = keyof Pick<
   | 'total_funding_cut'
   | 'total_jobs_lost'
 >
-
-const GEO_TABLE: Record<GeoLevel, { label: string; data: RegionRow[] }> = {
-  states: { label: 'State', data: statesData as RegionRow[] },
-  counties: { label: 'County', data: countiesData as RegionRow[] },
-  districts: { label: 'District', data: districtsData as RegionRow[] },
-}
 
 // --- Column config ---
 
@@ -142,13 +137,12 @@ function buildCsv(rows: RegionRow[], regionLabel: string, includeRep: boolean): 
 
 // --- Component ---
 
-export default function FY27BudgetTable({ rows }: { rows?: Record<GeoLevel, RegionRow[]> }) {
+export default function FY27BudgetTable({ rows }: { rows: Record<GeoLevel, RegionRow[]> }) {
   const [geoLevel, setGeoLevel] = useState<GeoLevel>('districts')
   const [sortKey, setSortKey] = useState<SortKey>('total_econ_loss')
   const [sortAsc, setSortAsc] = useState(false)
 
-  const config = GEO_TABLE[geoLevel]
-  const data = rows ? rows[geoLevel] : config.data
+  const data = rows[geoLevel]
   const showRep = geoLevel === 'districts'
 
   const sortedRows = useMemo(() => {
@@ -170,7 +164,7 @@ export default function FY27BudgetTable({ rows }: { rows?: Record<GeoLevel, Regi
   }
 
   function handleExport() {
-    const csv = buildCsv(sortedRows, config.label, showRep)
+    const csv = buildCsv(sortedRows, GEO_LABELS[geoLevel], showRep)
     downloadCsv(csv, `fy27_budget_${geoLevel}.csv`)
   }
 
@@ -182,9 +176,9 @@ export default function FY27BudgetTable({ rows }: { rows?: Record<GeoLevel, Regi
         <div className="mb-4 flex items-center justify-between gap-2">
           <Tabs value={geoLevel} onValueChange={(v: string) => setGeoLevel(v as GeoLevel)}>
             <TabsList>
-              {typedKeys(GEO_TABLE).map((key) => (
+              {typedKeys(GEO_LABELS).map((key) => (
                 <TabsTrigger key={key} value={key}>
-                  {GEO_TABLE[key].label}
+                  {GEO_LABELS[key]}
                 </TabsTrigger>
               ))}
             </TabsList>
