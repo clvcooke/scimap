@@ -5,9 +5,10 @@ import MapAttribution from '@/components/MapAttribution'
 import { InlineMarkdown } from '@/components/InlineMarkdown'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { getArticles, getBlogPosts, getPage } from '@/lib/content'
+import { archivePreview } from '@/lib/map-archive'
 
 const ArchivedMap2026 = lazy(() => import('@/components/ArchivedMap2026'))
-const archiveReady = import.meta.env.VITE_ARCHIVE_2026 === 'true'
+const archiveReady = archivePreview || import.meta.env.VITE_ARCHIVE_2026 === 'true'
 const archiveEntries = [
   ['baseline', 'Baseline Funding'],
   ['grants', 'Grant Terminations'],
@@ -323,6 +324,13 @@ function InsightsPage() {
             {archiveReady && (
               <TabsContent value="2026" className="space-y-6">
                 <h2 className="text-xl font-bold text-brand-blue">2026 · 119th Congress</h2>
+                {archivePreview && (
+                  <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-950">
+                    <strong>Preview only.</strong> These maps use published 119th Congress tiles
+                    while permanent copies are pending. Grant Terminations uses the pinned public
+                    release.
+                  </p>
+                )}
                 <p className="text-gray-600">
                   These snapshots preserve the districts and member information shown in the public
                   maps on December 18, 2026. Grant termination data runs through October 26, 2026.

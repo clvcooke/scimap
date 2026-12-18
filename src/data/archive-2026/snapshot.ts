@@ -1,11 +1,13 @@
-import type { MapArchive } from '@/lib/map-archive'
+import { archivePreview, type MapArchive } from '@/lib/map-archive'
 import type { AgencyFilter, LossGeoLevel } from '@/lib/map-shared'
 import members from './legislators.json'
 
 export const grantRelease = '2026-10-23-s01-reviewed-20261118-guam-local'
 export const manifestSha256 = 'df3631b90a466bd1793d9b0cc3d9c71963ba806267b786abeb852092e4fcccd6'
 
-const root = 'https://data.scienceimpacts.org/archives/2026/119'
+const root = archivePreview
+  ? 'https://data.scienceimpacts.org'
+  : 'https://data.scienceimpacts.org/archives/2026/119'
 const versions = {
   baseline: 'baseline_baseline-v11',
   fy27: 'budget27_v7',
