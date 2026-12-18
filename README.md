@@ -1,4 +1,8 @@
-# React + TypeScript + Vite
+# SCIMaP
+
+For historical maps, open [Insights → Archived Maps](https://scienceimpacts.org/insights?tab=archived), choose a year and expand a map. The [2026 archive](docs/2026-map-archive.md) is hidden until launch.
+
+## React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 

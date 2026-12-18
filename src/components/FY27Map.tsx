@@ -20,16 +20,48 @@ function buildDrawerConfig(agencyFilter: AgencyFilter): BudgetDrawerConfig {
     stats: (p) => {
       const stats = []
       if (agencyFilter === 'both') {
-        stats.push({ label: 'Total Economic Loss', value: Number(p.econ_budg_total_cuts ?? 0), format: 'currency' as const })
-        stats.push({ label: 'NIH Cuts', value: Number(p.econ_budg_NIH_cuts ?? 0), format: 'currency' as const })
-        stats.push({ label: 'NSF Cuts', value: Number(p.econ_budg_NSF_cuts ?? 0), format: 'currency' as const })
-        stats.push({ label: 'Jobs Lost', value: Number(p.jobs_budg_total_cuts ?? 0), format: 'number' as const })
+        stats.push({
+          label: 'Total Economic Loss',
+          value: Number(p.econ_budg_total_cuts ?? 0),
+          format: 'currency' as const,
+        })
+        stats.push({
+          label: 'NIH Cuts',
+          value: Number(p.econ_budg_NIH_cuts ?? 0),
+          format: 'currency' as const,
+        })
+        stats.push({
+          label: 'NSF Cuts',
+          value: Number(p.econ_budg_NSF_cuts ?? 0),
+          format: 'currency' as const,
+        })
+        stats.push({
+          label: 'Jobs Lost',
+          value: Number(p.jobs_budg_total_cuts ?? 0),
+          format: 'number' as const,
+        })
       } else if (agencyFilter === 'nih') {
-        stats.push({ label: 'NIH Economic Loss', value: Number(p.econ_budg_NIH_cuts ?? 0), format: 'currency' as const })
-        stats.push({ label: 'Jobs Lost', value: Number(p.jobs_budg_NIH_cuts ?? 0), format: 'number' as const })
+        stats.push({
+          label: 'NIH Economic Loss',
+          value: Number(p.econ_budg_NIH_cuts ?? 0),
+          format: 'currency' as const,
+        })
+        stats.push({
+          label: 'Jobs Lost',
+          value: Number(p.jobs_budg_NIH_cuts ?? 0),
+          format: 'number' as const,
+        })
       } else {
-        stats.push({ label: 'NSF Economic Loss', value: Number(p.econ_budg_NSF_cuts ?? 0), format: 'currency' as const })
-        stats.push({ label: 'Jobs Lost', value: Number(p.jobs_budg_NSF_cuts ?? 0), format: 'number' as const })
+        stats.push({
+          label: 'NSF Economic Loss',
+          value: Number(p.econ_budg_NSF_cuts ?? 0),
+          format: 'currency' as const,
+        })
+        stats.push({
+          label: 'Jobs Lost',
+          value: Number(p.jobs_budg_NSF_cuts ?? 0),
+          format: 'number' as const,
+        })
       }
       return stats
     },
@@ -43,8 +75,18 @@ function buildDrawerConfig(agencyFilter: AgencyFilter): BudgetDrawerConfig {
           sections.push({
             title: 'Agency Breakdown',
             rows: [
-              { key: 'NIH', name: 'National Institutes of Health', value: nihVal, format: 'currency' as const },
-              { key: 'NSF', name: 'National Science Foundation', value: nsfVal, format: 'currency' as const },
+              {
+                key: 'NIH',
+                name: 'National Institutes of Health',
+                value: nihVal,
+                format: 'currency' as const,
+              },
+              {
+                key: 'NSF',
+                name: 'National Science Foundation',
+                value: nsfVal,
+                format: 'currency' as const,
+              },
             ],
           })
         }
@@ -100,7 +142,12 @@ function buildRenderTooltip(agencyFilter: AgencyFilter) {
   }
 }
 
-export default function FY27Map({ initialLat, initialLng, initialZoom, aboutContent }: {
+export default function FY27Map({
+  initialLat,
+  initialLng,
+  initialZoom,
+  aboutContent,
+}: {
   initialLat?: number | undefined
   initialLng?: number | undefined
   initialZoom?: number | undefined

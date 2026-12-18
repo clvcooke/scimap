@@ -2,7 +2,12 @@ import { useQuery } from '@tanstack/react-query'
 import { MapArchiveContext } from '@/lib/map-archive'
 import { ReleaseContext } from '@/lib/termination-release-context'
 import { loadTerminationReleaseById } from '@/lib/termination-release'
-import { grantRelease, manifestSha256, snapshot, type ArchiveMap } from '@/data/archive-2026/snapshot'
+import {
+  grantRelease,
+  manifestSha256,
+  snapshot,
+  type ArchiveMap,
+} from '@/data/archive-2026/snapshot'
 import states from '@/data/archive-2026/table_states.json'
 import counties from '@/data/archive-2026/table_counties.json'
 import districts from '@/data/archive-2026/table_districts.json'
@@ -32,7 +37,9 @@ function ArchiveContent({ map }: { map: ArchiveMap }) {
       <MapAttribution />
       {map === 'baseline' && <FundingTable rows={{ states, counties, districts }} />}
       {map === 'fy27' && (
-        <FY27BudgetTable rows={{ states: fy27States, counties: fy27Counties, districts: fy27Districts }} />
+        <FY27BudgetTable
+          rows={{ states: fy27States, counties: fy27Counties, districts: fy27Districts }}
+        />
       )}
       {map === 'grants' && (
         <>
@@ -47,7 +54,8 @@ function ArchiveContent({ map }: { map: ArchiveMap }) {
 function ArchivedGrants() {
   const release = useQuery({
     queryKey: ['archive', grantRelease, manifestSha256],
-    queryFn: ({ signal }) => loadTerminationReleaseById(grantRelease, fetch, signal, manifestSha256),
+    queryFn: ({ signal }) =>
+      loadTerminationReleaseById(grantRelease, fetch, signal, manifestSha256),
     staleTime: Infinity,
   })
   if (release.isError) return <p role="alert">The archived grant release could not be loaded.</p>
