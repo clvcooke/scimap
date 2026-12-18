@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { isArchivePreview } from './map-archive'
 import { snapshot } from '@/data/archive-2026/snapshot'
 import { buildTooltipHeader, renderNoDataTooltip } from './map-shared'
 
@@ -8,6 +9,18 @@ const root = 'https://data.scienceimpacts.org/archives/2026/119/tiles_'
 const outline = `${root}states_budget26_v2/{z}/{x}/{y}.pbf`
 
 describe('119th Congress snapshot', () => {
+  it('limits the preview to this Pages branch and its deployment URLs', () => {
+    const branch = 'work/scimap-119-archive'
+    const alias = 'work-scimap-119-archive.scimap.pages.dev'
+    expect(isArchivePreview(branch, alias)).toBe(true)
+    expect(isArchivePreview(branch, '084c1888.scimap.pages.dev')).toBe(true)
+    expect(isArchivePreview('main', alias)).toBe(false)
+    expect(isArchivePreview('other', '084c1888.scimap.pages.dev')).toBe(false)
+    for (const host of ['scienceimpacts.org', 'scimap.pages.dev', 'other.scimap.pages.dev']) {
+      expect(isArchivePreview(branch, host)).toBe(false)
+    }
+  })
+
   it.each([
     ['baseline', 'baseline_baseline-v11'],
     ['fy27', 'budget27_v7'],

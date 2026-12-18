@@ -2,6 +2,8 @@
 
 **Not ready to launch.** Leave `VITE_ARCHIVE_2026` unset until storage and the final cutoff are approved. Setting it to `true` at build time adds the 2026 tab to `/insights?tab=archived`. It does not change the gallery, existing 2025 analyses, live routes or embeds. There is no archive-to-live fallback.
 
+**Branch preview only:** Cloudflare Pages builds of `work/scimap-119-archive` show the tab on the [branch preview](https://work-scimap-119-archive.scimap.pages.dev/insights?tab=archived) and its deployment URLs. The labeled preview selects the matching published tile versions directly, including the FY26 outline. It still pins the grant release. This does not verify the permanent copies or enable any other build.
+
 ## Candidate snapshot
 
 On 2026-12-18 UTC the public site matched the versions below, the six regional tables and the member roster copied from website revision `bd746bf` into `src/data/archive-2026/`. This is a capture date, **not** the date of every observation or a claim of a refreshed roster. The roster file dates to April 7; the baseline and FY27 table revisions to December 14. The district z0 samples for the four non-grant maps were last modified November 20. Preserve the published values, including any differences between FY27 table names and map member labels.
