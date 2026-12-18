@@ -3,41 +3,24 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import * as csv from '@/lib/csv'
 import FundingTable from './FundingTable'
 
-vi.mock('@/data/table_counties.json', () => {
-  const funding = {
-    nih_econ_impact: 100,
-    nih_raw_funding: 50,
-    nih_jobs: 20,
-    nsf_econ_impact: 100,
-    nsf_raw_funding: 50,
-    total_econ_impact: 200,
-    total_raw_funding: 100,
-  }
-  return {
-    default: [
-      { ...funding, id: '01001', name: 'Autauga County', pop_2024: 61464 },
-      { ...funding, id: '66010', name: 'Guam', pop_2024: null },
-      { ...funding, id: '38007', name: 'Billings County', pop_2024: 1000 },
-    ],
-  }
-})
-
-vi.mock('@/data/table_states.json', () => ({
-  default: [
-    {
-      id: 'AL',
-      name: 'Alabama',
-      pop_2024: 5157699,
-      nih_econ_impact: 100,
-      nih_raw_funding: 50,
-      nih_jobs: 20,
-      nsf_econ_impact: 100,
-      nsf_raw_funding: 50,
-      total_econ_impact: 200,
-      total_raw_funding: 100,
-    },
+const funding = {
+  nih_econ_impact: 100,
+  nih_raw_funding: 50,
+  nih_jobs: 20,
+  nsf_econ_impact: 100,
+  nsf_raw_funding: 50,
+  total_econ_impact: 200,
+  total_raw_funding: 100,
+}
+const regions = {
+  counties: [
+    { ...funding, id: '01001', name: 'Autauga County', pop_2024: 61464 },
+    { ...funding, id: '66010', name: 'Guam', pop_2024: null },
+    { ...funding, id: '38007', name: 'Billings County', pop_2024: 1000 },
   ],
-}))
+  states: [{ ...funding, id: 'AL', name: 'Alabama', pop_2024: 5157699 }],
+  districts: [],
+}
 
 afterEach(() => {
   cleanup()
@@ -45,7 +28,7 @@ afterEach(() => {
 })
 
 it('only shows the population note for a tab with missing values', () => {
-  render(<FundingTable />)
+  render(<FundingTable rows={regions} />)
   expect(screen.getByText(/April 1, 2020 Census/)).toBeInTheDocument()
   expect(screen.getByText(/Not available means/)).toBeInTheDocument()
   fireEvent.click(screen.getByRole('tab', { name: 'State' }))
@@ -55,7 +38,7 @@ it('only shows the population note for a tab with missing values', () => {
 
 it('labels missing populations honestly, sorts them last and exports them as blank', () => {
   const download = vi.spyOn(csv, 'downloadCsv').mockImplementation(() => undefined)
-  render(<FundingTable />)
+  render(<FundingTable rows={regions} />)
   const missingRow = screen.getByText('Guam, GU').closest('tr')!
   expect(within(missingRow).getByText('Not available')).toBeInTheDocument()
   expect(within(missingRow).queryByText('<10')).not.toBeInTheDocument()

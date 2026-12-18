@@ -1,6 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 import SCIMap from '../components/Map'
 import FundingTable from '../components/FundingTable'
+import states from '@/data/table_states.json'
+import counties from '@/data/table_counties.json'
+import districts from '@/data/table_districts.json'
 import { validateMapSearch, useScrollToTop } from '@/lib/map-search-params'
 import { getPage } from '@/lib/content'
 import { MapHeader } from '@/components/MapHeader'
@@ -32,7 +35,7 @@ function MapRoute() {
       </div>
       <MapZipSearch mapRoute="/baseline" />
       <MapAttribution />
-      <FundingTable />
+      <FundingTable rows={{ states, counties, districts }} />
     </>
   )
 }
