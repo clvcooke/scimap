@@ -31,7 +31,7 @@ Pages preview URL, for example:
 https://terminations-candidate.scimap.pages.dev/grants?release=2026-11-24-daily-20261124T162915Z-02777460
 ```
 
-Insights → Archived Maps hides both preview and rejection banners without clearing the session pin. The [2026 archive](2026-map-archive.md) selects its release independently.
+Insights → Archived Maps and its standalone map pages hide both preview and rejection banners without clearing the session pin. The [2026 archive](2026-map-archive.md) selects its release independently.
 
 Elsewhere, the **Previewing dataset** banner shows the pinned ID. If the `release` value is
 not a valid ID, or the link has more than one, the banner shows the rejected value,

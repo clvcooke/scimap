@@ -8,7 +8,6 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { getArticles, getBlogPosts, getPage } from '@/lib/content'
 import { archivePreview, archiveReady } from '@/lib/map-archive'
 
-
 const IDCMap = lazy(() => import('@/components/IDCMap'))
 const FY26Map = lazy(() => import('@/components/FY26Map'))
 
