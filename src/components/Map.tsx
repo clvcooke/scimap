@@ -121,15 +121,13 @@ export default function SCIMap({ initialLat, initialLng, initialZoom, displayLoc
     [agencyFilter],
   )
 
-  const activeDomain = BASELINE_AGENCY_DOMAINS[agencyFilter][currentGeoLevel]
-
   const layersFn = useCallback(
     (config: MapGeoConfig) => {
       const geoConfig = { ...GEO_LEVELS[currentGeoLevel], ...config }
-      const colorScale = createColorScale(geoConfig, false, activeDomain)
+      const colorScale = createColorScale(geoConfig, false, config.domain)
       return [createBaselineLayer(geoConfig, false, colorScale, agencyFilter)]
     },
-    [agencyFilter, activeDomain, currentGeoLevel],
+    [agencyFilter, currentGeoLevel],
   )
 
   const handleClick = useCallback(
@@ -158,7 +156,8 @@ export default function SCIMap({ initialLat, initialLng, initialZoom, displayLoc
       defaultLevel="counties"
       renderTooltip={renderTooltip}
       layers={layersFn}
-      colorScaleDomain={activeDomain}
+      agencyFilter={agencyFilter}
+      agencyDomains={BASELINE_AGENCY_DOMAINS[agencyFilter]}
       onMapClick={handleClick}
       initialLat={initialLat}
       initialLng={initialLng}

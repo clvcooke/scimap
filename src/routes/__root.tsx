@@ -281,11 +281,12 @@ function ScrollToTop() {
 
 function RootLayout() {
   const { header, footer } = useEmbedLayout()
+  const { pathname, search } = useLocation()
   return (
     <div className="flex min-h-screen w-full flex-col bg-white">
       <ScrollToTop />
       {header && <Header />}
-      <TerminationPreviewBanner />
+      <TerminationPreviewBanner pathname={pathname} tab={search.tab} />
 
       <main className="relative flex w-full flex-1 flex-col">
         <Outlet />

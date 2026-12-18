@@ -36,7 +36,7 @@ function ArchiveContent({ map }: { map: ArchiveMap }) {
       )}
       {map === 'grants' && (
         <>
-          <TerminationReleaseDetails />
+          <TerminationReleaseDetails archived />
           <TerminationsTable />
         </>
       )}

@@ -72,10 +72,8 @@ export default function GrantsMap({ initialLat, initialLng, initialZoom, aboutCo
   const [showOverlay, setShowOverlay] = useState(false)
   const [showBubbles, setShowBubbles] = useState(true)
   const [agencyFilter, setAgencyFilter] = useState<AgencyFilter>(DEFAULT_AGENCY_FILTER)
-  const [geoLevel, setGeoLevel] = useState<LossGeoLevel>('counties')
 
   const colorProperty = GRANTS_COLOR_PROPERTIES[agencyFilter]
-  const colorScaleDomain = GRANTS_AGENCY_DOMAINS[agencyFilter][geoLevel]
   const renderTooltip = useMemo(() => buildRenderTooltip(agencyFilter), [agencyFilter])
 
   const filteredGrants = useMemo(() => {
@@ -119,7 +117,8 @@ export default function GrantsMap({ initialLat, initialLng, initialZoom, aboutCo
       geoLevels={geoLevels}
       defaultLevel="counties"
       colorProperty={colorProperty}
-      colorScaleDomain={colorScaleDomain}
+      agencyFilter={agencyFilter}
+      agencyDomains={GRANTS_AGENCY_DOMAINS[agencyFilter]}
       colorLUT={LUT_OR_RD}
       layerId={`grants-mvt-${release.manifest.release_id}`}
       mapType="grants"
@@ -132,7 +131,6 @@ export default function GrantsMap({ initialLat, initialLng, initialZoom, aboutCo
       controllerDisabled={showOverlay}
       colorScheme="orrd"
       aboutContent={aboutContent}
-      onGeoLevelChange={setGeoLevel as (level: string) => void}
       extraControls={
         <div className="flex flex-col gap-2">
           <AgencyFilterControl
