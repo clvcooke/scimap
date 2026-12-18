@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { MapArchiveContext } from '@/lib/map-archive'
 import { ReleaseContext } from '@/lib/termination-release-context'
@@ -8,23 +9,17 @@ import {
   snapshot,
   type ArchiveMap,
 } from '@/data/archive-2026/snapshot'
-import states from '@/data/archive-2026/table_states.json'
-import counties from '@/data/archive-2026/table_counties.json'
-import districts from '@/data/archive-2026/table_districts.json'
-import fy27States from '@/data/archive-2026/table_fy27_states.json'
-import fy27Counties from '@/data/archive-2026/table_fy27_counties.json'
-import fy27Districts from '@/data/archive-2026/table_fy27_districts.json'
 import SCIMap from './Map'
 import FY27Map from './FY27Map'
 import FY26Map from './FY26Map'
 import GrantsMap from './GrantsMap'
 import IDCMap from './IDCMap'
-import FundingTable from './FundingTable'
-import FY27BudgetTable from './FY27BudgetTable'
 import TerminationsTable from './TerminationsTable'
 import { TerminationReleaseDetails } from './TerminationReleaseProvider'
 import MapAttribution from './MapAttribution'
 
+const ArchivedFundingTable = lazy(() => import('./ArchivedFundingTable'))
+const ArchivedFY27Table = lazy(() => import('./ArchivedFY27Table'))
 const maps = { baseline: SCIMap, fy27: FY27Map, fy26: FY26Map, idc: IDCMap, grants: GrantsMap }
 
 function ArchiveContent({ map }: { map: ArchiveMap }) {
@@ -35,12 +30,10 @@ function ArchiveContent({ map }: { map: ArchiveMap }) {
         <Map />
       </div>
       <MapAttribution />
-      {map === 'baseline' && <FundingTable rows={{ states, counties, districts }} />}
-      {map === 'fy27' && (
-        <FY27BudgetTable
-          rows={{ states: fy27States, counties: fy27Counties, districts: fy27Districts }}
-        />
-      )}
+      <Suspense fallback={<p role="status">Loading archived table…</p>}>
+        {map === 'baseline' && <ArchivedFundingTable />}
+        {map === 'fy27' && <ArchivedFY27Table />}
+      </Suspense>
       {map === 'grants' && (
         <>
           <TerminationReleaseDetails archived />

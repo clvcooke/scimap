@@ -180,7 +180,6 @@ export default function FY27Map({
       renderTooltip={renderTooltip}
       drawerConfig={drawerConfig}
       fiscalYear="fy27"
-      agency={agencyFilter}
       initialLat={initialLat}
       initialLng={initialLng}
       initialZoom={initialZoom}

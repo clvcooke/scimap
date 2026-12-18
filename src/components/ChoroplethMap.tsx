@@ -23,7 +23,6 @@ import { BudgetViewContext } from '@/lib/scorecard-return'
 import { INITIAL_VIEW_STATE } from '@/lib/map-config'
 import {
   DEFAULT_AGENCY_FILTER,
-  type AgencyFilter,
   createLogColorScale,
   createChoroplethLayer,
   createStateOutlineLayer,
@@ -120,7 +119,6 @@ interface ChoroplethMapProps<K extends string> {
   onGeoLevelChange?: (level: K) => void
   /** Fiscal year for the scorecard link in the drawer. */
   fiscalYear?: FiscalYear | undefined
-  agency?: AgencyFilter
   restoreView?: boolean
   /** Content for the "About this map" info panel. */
   aboutContent?: MapAboutContent | undefined
@@ -151,12 +149,13 @@ export default function ChoroplethMap<K extends string>({
   drawerConfig,
   displayLocation = true,
   onGeoLevelChange,
-  fiscalYear,
-  agency = DEFAULT_AGENCY_FILTER,
+  fiscalYear: budgetYear,
   restoreView = true,
   aboutContent,
   mapType,
 }: ChoroplethMapProps<K>) {
+  const archive = useContext(MapArchiveContext)
+  const fiscalYear = archive ? undefined : budgetYear
   const { mapReturn: snapshot, scorecardFocus } = useLocation({ select: (loc) => loc.state })
   const restored =
     restoreView && snapshot && snapshot.fiscalYear === fiscalYear ? snapshot : undefined
@@ -224,7 +223,6 @@ export default function ChoroplethMap<K extends string>({
   }, [showAbout, tourActive])
   const labelsStyle = useLabelsStyle()
 
-  const archive = useContext(MapArchiveContext)
   const config = useMemo(() => {
     const level = geoLevels[geoLevel]
     if (archive) return archive.tiles(geoLevel, level, agencyFilter)
@@ -517,14 +515,18 @@ export default function ChoroplethMap<K extends string>({
             />
           )}
           <BudgetViewContext
-            value={{ view: { longitude, latitude, zoom, bearing, pitch }, agency, containerRef }}
+            value={{
+              view: { longitude, latitude, zoom, bearing, pitch },
+              agency: agencyFilter ?? DEFAULT_AGENCY_FILTER,
+              containerRef,
+            }}
           >
             <BudgetDrawer
               props={selectedProps}
               geoLevel={geoLevel as string as LossGeoLevel}
               config={drawerConfig}
               onClose={() => setSelectedProps(null)}
-              fiscalYear={archive ? undefined : fiscalYear}
+              fiscalYear={fiscalYear}
               mapType={mapType}
             />
           </BudgetViewContext>

@@ -1,21 +1,14 @@
 import { lazy, Suspense, useState } from 'react'
 import { useLocation, createFileRoute, Link } from '@tanstack/react-router'
-import { BookOpen, ExternalLink, Newspaper, Archive, ChevronDown, PenLine } from 'lucide-react'
+import { BookOpen, ExternalLink, Newspaper, Archive, PenLine } from 'lucide-react'
+import { ArchiveSections2026, ArchiveSection } from '@/components/ArchiveSections'
 import MapAttribution from '@/components/MapAttribution'
 import { InlineMarkdown } from '@/components/InlineMarkdown'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { getArticles, getBlogPosts, getPage } from '@/lib/content'
 import { archivePreview } from '@/lib/map-archive'
 
-const ArchivedMap2026 = lazy(() => import('@/components/ArchivedMap2026'))
 const archiveReady = archivePreview || import.meta.env.VITE_ARCHIVE_2026 === 'true'
-const archiveEntries = [
-  ['baseline', 'Baseline Funding'],
-  ['grants', 'Grant Terminations'],
-  ['fy27', 'FY27 Budget Impact'],
-  ['fy26', 'FY26 Budget Impact'],
-  ['idc', 'Research Infrastructure Funding Cuts (IDC)'],
-] as const
 
 const IDCMap = lazy(() => import('@/components/IDCMap'))
 const FY26Map = lazy(() => import('@/components/FY26Map'))
@@ -52,22 +45,16 @@ function CollapsibleSection({
 }) {
   const [open, setOpen] = useState(initiallyOpen)
   return (
-    <div className="rounded-lg border border-gray-200 bg-white shadow-sm">
-      <button
-        aria-expanded={open}
-        onClick={() => {
-          setOpen(!open)
-          onToggle?.()
-        }}
-        className="flex w-full cursor-pointer items-center justify-between px-5 py-4 text-left text-lg font-semibold text-gray-900 hover:bg-gray-50"
-      >
-        {title}
-        <ChevronDown
-          className={`h-5 w-5 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`}
-        />
-      </button>
-      {open && <div className="border-t border-gray-200 py-5 md:px-5">{children}</div>}
-    </div>
+    <ArchiveSection
+      title={title}
+      open={open}
+      onToggle={() => {
+        setOpen(!open)
+        onToggle?.()
+      }}
+    >
+      {children}
+    </ArchiveSection>
   )
 }
 
@@ -123,7 +110,10 @@ function InsightsPage() {
             </p>
 
             <div className="-mb-px mt-5 border-b border-gray-200">
-              <TabsList variant="line" className="h-auto w-full flex-wrap justify-start gap-0">
+              <TabsList
+                variant="line"
+                className="w-full flex-wrap justify-start gap-0 group-data-horizontal/tabs:h-auto"
+              >
                 <TabsTrigger
                   value="research"
                   className="h-10 gap-2 rounded-none px-2 text-xs font-semibold text-gray-500 hover:text-gray-700 data-active:text-brand-blue after:bg-brand-blue sm:px-4 sm:text-sm"
@@ -314,7 +304,7 @@ function InsightsPage() {
         {/* ── Archived Maps ────────────────────────────────────────── */}
         <TabsContent value="archived" className="text-base">
           <Tabs
-            defaultValue={archiveReady ? '2026' : '2025'}
+            defaultValue={archiveReady && !returning ? '2026' : '2025'}
             className="mx-auto w-full max-w-7xl gap-6 px-2 py-8 md:px-6 md:py-10"
           >
             <TabsList aria-label="Archive year">
@@ -335,13 +325,7 @@ function InsightsPage() {
                   These snapshots preserve the districts and member information shown in the public
                   maps on December 18, 2026. Grant termination data runs through October 26, 2026.
                 </p>
-                {archiveEntries.map(([map, title]) => (
-                  <CollapsibleSection key={map} title={title}>
-                    <Suspense fallback={<p role="status">Loading archived map…</p>}>
-                      <ArchivedMap2026 map={map} />
-                    </Suspense>
-                  </CollapsibleSection>
-                ))}
+                <ArchiveSections2026 />
               </TabsContent>
             )}
             <TabsContent value="2025" className="space-y-6">
