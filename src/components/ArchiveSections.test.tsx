@@ -35,4 +35,14 @@ it('allows multiple desktop maps but unmounts all except one on mobile', async (
   toggle('Grant Terminations')
   expect(screen.queryByLabelText('grants')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { expanded: true })).not.toBeInTheDocument()
+
+  for (const [index, id] of ['baseline', 'grants', 'fy27', 'fy26', 'idc'].entries()) {
+    fireEvent.click(screen.getAllByRole('button')[index])
+    const link = screen.getByRole('link', { name: /View full archived map/ })
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('href', `/insights/archive/2026/${id}`)
+    expect(link.compareDocumentPosition(screen.getByLabelText(id))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+  }
 })

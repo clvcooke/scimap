@@ -379,7 +379,7 @@ export default function ChoroplethMap<K extends string>({
               )}
             </div>
           )}
-          {!archive && (
+          {(!archive || archive.standalone) && (
             <ShareMenu
               pageType={mapType ? `map-${mapType}` : 'map'}
               context={{ geo_level: geoLevel }}

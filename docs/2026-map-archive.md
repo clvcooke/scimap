@@ -4,6 +4,8 @@
 
 **Branch preview only:** Cloudflare Pages builds of `work/scimap-119-archive` show the tab on the [branch preview](https://work-scimap-119-archive.scimap.pages.dev/insights?tab=archived) and its deployment URLs. The labeled preview selects the matching published tile versions directly, including the FY26 outline. It still pins the grant release. This does not verify the permanent copies or enable any other build.
 
+Each expanded 2026 preview links to `/insights/archive/2026/<map>` in a new tab (`baseline`, `grants`, `fy27`, `fy26`, `idc`). These standalone pages use the same visibility gate and snapshot as the inline maps. The map header and About copy are stored in `src/data/archive-2026/pages.json`, not read from changing live CMS pages. ZIP search stays on the archive URL; sharing that URL preserves the snapshot. Unknown maps and disabled archives return a not-found view.
+
 ## Candidate snapshot
 
 On 2026-12-18 UTC the public site matched the versions below, the six regional tables and the member roster copied from website revision `bd746bf` into `src/data/archive-2026/`. This is a capture date, **not** the date of every observation or a claim of a refreshed roster. The roster file dates to April 7; the baseline and FY27 table revisions to December 14. The district z0 samples for the four non-grant maps were last modified November 20. Preserve the published values, including any differences between FY27 table names and map member labels.

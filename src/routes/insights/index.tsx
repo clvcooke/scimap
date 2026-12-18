@@ -6,9 +6,8 @@ import MapAttribution from '@/components/MapAttribution'
 import { InlineMarkdown } from '@/components/InlineMarkdown'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { getArticles, getBlogPosts, getPage } from '@/lib/content'
-import { archivePreview } from '@/lib/map-archive'
+import { archivePreview, archiveReady } from '@/lib/map-archive'
 
-const archiveReady = archivePreview || import.meta.env.VITE_ARCHIVE_2026 === 'true'
 
 const IDCMap = lazy(() => import('@/components/IDCMap'))
 const FY26Map = lazy(() => import('@/components/FY26Map'))

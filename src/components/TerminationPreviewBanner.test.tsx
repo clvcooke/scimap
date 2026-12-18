@@ -19,6 +19,8 @@ it('excludes the archived tab from the session preview until returning to live m
   expect(screen.queryByText(/Previewing dataset/)).not.toBeInTheDocument()
   rerender(<TerminationPreviewBanner pathname="/insights/" tab="archived" />)
   expect(screen.queryByText(/Previewing dataset/)).not.toBeInTheDocument()
+  rerender(<TerminationPreviewBanner pathname="/insights/archive/2026/grants" />)
+  expect(screen.queryByText(/Previewing dataset/)).not.toBeInTheDocument()
   rerender(<TerminationPreviewBanner pathname="/maps" />)
   expect(screen.getByText(/Previewing dataset test-pinned/)).toBeInTheDocument()
   cleanup()

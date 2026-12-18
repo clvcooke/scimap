@@ -13,7 +13,11 @@ export const archivePreview =
   typeof window !== 'undefined' &&
   isArchivePreview(import.meta.env.PAGES_BRANCH, window.location.hostname)
 
+export const archiveReady = archivePreview || import.meta.env.VITE_ARCHIVE_2026 === 'true'
+export const archivePath = '/insights/archive/2026/'
+
 export interface MapArchive {
+  standalone?: boolean
   members: Legislature
   outline: string
   tiles: (level: string, config: MapGeoConfig, agency?: AgencyFilter) => MapGeoConfig
