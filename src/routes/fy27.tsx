@@ -18,7 +18,11 @@ export const Route = createFileRoute('/fy27')({
 })
 
 const PAGE = getPage('map-fy27')
-const ABOUT: MapAboutContent = { heading: PAGE.attrs.heading, description: PAGE.attrs.description, dataSources: PAGE.attrs.data_sources }
+const ABOUT: MapAboutContent = {
+  heading: PAGE.attrs.heading,
+  description: PAGE.attrs.description,
+  dataSources: PAGE.attrs.data_sources,
+}
 
 function FY27Route() {
   const { lat, lng, zoom } = Route.useSearch()

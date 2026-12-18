@@ -1,6 +1,6 @@
 # SCIMaP
 
-For historical maps, open [Insights → Archived Maps](https://scienceimpacts.org/insights?tab=archived), choose a year and expand a map. The [2026 archive](docs/2026-map-archive.md) is hidden until launch.
+For historical maps, open [Insights → Archived Maps](https://scienceimpacts.org/insights?tab=archived), choose a year and expand a map. The 2026 maps are available in the [branch preview](docs/2026-map-archive.md), not yet on the public site. On mobile, opening a 2026 map closes the previous one.
 
 ## React + TypeScript + Vite
 
