@@ -31,9 +31,11 @@ Pages preview URL, for example:
 https://terminations-candidate.scimap.pages.dev/grants?release=2026-11-24-daily-20261124T162915Z-02777460
 ```
 
-The **Previewing dataset** banner shows the pinned ID except on Insights → Archived Maps, which hides the banner without clearing the session pin. See the [2026 archive](2026-map-archive.md) for its separate release selection. If the `release` value is
+Insights → Archived Maps hides both preview and rejection banners without clearing the session pin. The [2026 archive](2026-map-archive.md) selects its release independently.
+
+Elsewhere, the **Previewing dataset** banner shows the pinned ID. If the `release` value is
 not a valid ID, or the link has more than one, the banner shows the rejected value,
-the allowed characters and a link to the newest dataset, and no data is loaded. Use **Open default dataset**
+the allowed characters and a link to the newest dataset, and no preview data is loaded. Use **Open default dataset**
 to exit the pin. To change it, open a URL with the new ID; reloading a URL with no
 `release` parameter also returns to the host's default. The override works on
 `*.scimap.pages.dev` branch and deployment previews and `localhost`, not on
