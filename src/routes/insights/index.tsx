@@ -122,10 +122,7 @@ function InsightsPage() {
             </p>
 
             <div className="-mb-px mt-5 border-b border-gray-200">
-              <TabsList
-                variant="line"
-                className="h-auto w-full flex-wrap justify-start gap-0"
-              >
+              <TabsList variant="line" className="h-auto w-full flex-wrap justify-start gap-0">
                 <TabsTrigger
                   value="research"
                   className="h-10 gap-2 rounded-none px-2 text-xs font-semibold text-gray-500 hover:text-gray-700 data-active:text-brand-blue after:bg-brand-blue sm:px-4 sm:text-sm"
@@ -315,7 +312,10 @@ function InsightsPage() {
 
         {/* ── Archived Maps ────────────────────────────────────────── */}
         <TabsContent value="archived" className="text-base">
-          <Tabs defaultValue={archiveReady ? '2026' : '2025'} className="mx-auto w-full max-w-7xl gap-6 px-2 py-8 md:px-6 md:py-10">
+          <Tabs
+            defaultValue={archiveReady ? '2026' : '2025'}
+            className="mx-auto w-full max-w-7xl gap-6 px-2 py-8 md:px-6 md:py-10"
+          >
             <TabsList aria-label="Archive year">
               {archiveReady && <TabsTrigger value="2026">2026</TabsTrigger>}
               <TabsTrigger value="2025">2025</TabsTrigger>
@@ -324,7 +324,8 @@ function InsightsPage() {
               <TabsContent value="2026" className="space-y-6">
                 <h2 className="text-xl font-bold text-brand-blue">2026 · 119th Congress</h2>
                 <p className="text-gray-600">
-                  These snapshots preserve the districts and member information shown in the public maps on December 18, 2026. Grant termination data runs through October 26, 2026.
+                  These snapshots preserve the districts and member information shown in the public
+                  maps on December 18, 2026. Grant termination data runs through October 26, 2026.
                 </p>
                 {archiveEntries.map(([map, title]) => (
                   <CollapsibleSection key={map} title={title}>

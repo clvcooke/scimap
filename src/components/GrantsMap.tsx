@@ -59,7 +59,12 @@ function buildRenderTooltip(agencyFilter: AgencyFilter) {
 
 const getGrantPosition = (d: GrantTermination): Position => [d.lon, d.lat, 0]
 
-export default function GrantsMap({ initialLat, initialLng, initialZoom, aboutContent }: {
+export default function GrantsMap({
+  initialLat,
+  initialLng,
+  initialZoom,
+  aboutContent,
+}: {
   initialLat?: number | undefined
   initialLng?: number | undefined
   initialZoom?: number | undefined
@@ -77,11 +82,12 @@ export default function GrantsMap({ initialLat, initialLng, initialZoom, aboutCo
   const renderTooltip = useMemo(() => buildRenderTooltip(agencyFilter), [agencyFilter])
 
   const filteredGrants = useMemo(() => {
-    const filtered = agencyFilter === 'both'
-      ? GRANT_LOSSES
-      : agencyFilter === 'nih'
-        ? GRANT_LOSSES.filter((g) => g.nih_loss > 0)
-        : GRANT_LOSSES.filter((g) => g.nsf_loss > 0)
+    const filtered =
+      agencyFilter === 'both'
+        ? GRANT_LOSSES
+        : agencyFilter === 'nih'
+          ? GRANT_LOSSES.filter((g) => g.nih_loss > 0)
+          : GRANT_LOSSES.filter((g) => g.nsf_loss > 0)
     return expandGrants(filtered, agencyFilter)
   }, [agencyFilter, GRANT_LOSSES])
 
@@ -142,7 +148,12 @@ export default function GrantsMap({ initialLat, initialLng, initialZoom, aboutCo
           />
           <div className="flex items-center gap-2">
             <Switch id="show-grants" checked={showBubbles} onCheckedChange={setShowBubbles} />
-            <label htmlFor="show-grants" className="text-xs font-medium text-gray-700 cursor-pointer">Show grants</label>
+            <label
+              htmlFor="show-grants"
+              className="text-xs font-medium text-gray-700 cursor-pointer"
+            >
+              Show grants
+            </label>
           </div>
         </div>
       }

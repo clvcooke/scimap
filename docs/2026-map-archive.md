@@ -6,15 +6,15 @@
 
 On 2026-12-18 UTC the public site matched the versions below, the six regional tables and the member roster copied from website revision `bd746bf` into `src/data/archive-2026/`. This is a capture date, **not** the date of every observation or a claim of a refreshed roster. The roster file dates to April 7; the baseline and FY27 table revisions to December 14. The district z0 samples for the four non-grant maps were last modified November 20. Preserve the published values, including any differences between FY27 table names and map member labels.
 
-| Map / live path | Tile suffix or release | Other archived data | Existing embed selector |
-| --- | --- | --- | --- |
-| Baseline Funding `/baseline` | `baseline_baseline-v11` | `table_{states,counties,districts}.json` and derived CSV | `baseline` |
-| Grant Terminations `/grants` | `2026-10-23-s01-reviewed-20261118-guam-local` | release tables, derived CSV, institutions, scientific downloads and manifest | `grants` |
-| FY27 `/fy27` | `budget27_v7` | `table_fy27_{states,counties,districts}.json` and derived CSV | `fy27` |
-| FY26 `/fy26` | `budget26_v2` | state tiles also supply **all five** outline layers | none in builder |
-| Research infrastructure `/idc` | `idc_v2` | no regional table or CSV on live map | `idc` |
+| Map / live path                | Tile suffix or release                        | Other archived data                                                          | Existing embed selector |
+| ------------------------------ | --------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------- |
+| Baseline Funding `/baseline`   | `baseline_baseline-v11`                       | `table_{states,counties,districts}.json` and derived CSV                     | `baseline`              |
+| Grant Terminations `/grants`   | `2026-10-23-s01-reviewed-20261118-guam-local` | release tables, derived CSV, institutions, scientific downloads and manifest | `grants`                |
+| FY27 `/fy27`                   | `budget27_v7`                                 | `table_fy27_{states,counties,districts}.json` and derived CSV                | `fy27`                  |
+| FY26 `/fy26`                   | `budget26_v2`                                 | state tiles also supply **all five** outline layers                          | none in builder         |
+| Research infrastructure `/idc` | `idc_v2`                                      | no regional table or CSV on live map                                         | `idc`                   |
 
-The grant selection was verified against the public `/termination-selection.json`: reporting week October 23, data through October 26, manifest created November 18, 2026. `snapshot.ts` pins the ID and manifest SHA-256 independently of the session, staging selector and URL previews. Retain the whole immutable `https://data.scienceimpacts.org/terminations/releases/<id>/` tree including `tiles/{states,counties,districts}/`. Do not use pending candidates.
+The grant selection was verified against the public `/termination-selection.json`: reporting week October 23, data through October 26, manifest created November 18, 2026. [The snapshot](../src/data/archive-2026/snapshot.ts) pins the ID and manifest SHA-256 independently of the session, staging selector and URL previews. The **Archived dataset** label below the grant map identifies the loaded release. For all five maps, the snapshot fixes the color scale domains by geography and agency for both the layer and legend. Retain the whole immutable `https://data.scienceimpacts.org/terminations/releases/<id>/` tree including `tiles/{states,counties,districts}/`. Do not use pending candidates.
 
 ## Launch checks
 

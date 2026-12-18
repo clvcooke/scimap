@@ -421,7 +421,12 @@ export default function ChoroplethMap<K extends string>({
               )}
             </div>
           )}
-          {!archive && <ShareMenu pageType={mapType ? `map-${mapType}` : 'map'} context={{ geo_level: geoLevel }} />}
+          {!archive && (
+            <ShareMenu
+              pageType={mapType ? `map-${mapType}` : 'map'}
+              context={{ geo_level: geoLevel }}
+            />
+          )}
         </div>
       </div>
 

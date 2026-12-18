@@ -115,8 +115,7 @@ const COLUMN_GROUPS = (() => {
 
 function firstInGroup(col: ColumnDef, idx: number): string {
   if (idx === 0) return GROUP_STYLES[col.group].border
-  if (SORT_COLUMNS[idx - 1].group !== col.group)
-    return GROUP_STYLES[col.group].border
+  if (SORT_COLUMNS[idx - 1].group !== col.group) return GROUP_STYLES[col.group].border
   return ''
 }
 
@@ -178,15 +177,10 @@ export default function FY27BudgetTable({ rows }: { rows?: Record<GeoLevel, Regi
   return (
     <section className="w-full bg-white px-3 py-6 md:px-6 md:py-8">
       <div className="mx-auto max-w-7xl">
-        <h2 className="mb-4 text-xl font-bold text-gray-900">
-          FY27 Budget Cuts by Region
-        </h2>
+        <h2 className="mb-4 text-xl font-bold text-gray-900">FY27 Budget Cuts by Region</h2>
 
         <div className="mb-4 flex items-center justify-between gap-2">
-          <Tabs
-            value={geoLevel}
-            onValueChange={(v: string) => setGeoLevel(v as GeoLevel)}
-          >
+          <Tabs value={geoLevel} onValueChange={(v: string) => setGeoLevel(v as GeoLevel)}>
             <TabsList>
               {typedKeys(GEO_TABLE).map((key) => (
                 <TabsTrigger key={key} value={key}>
@@ -207,10 +201,7 @@ export default function FY27BudgetTable({ rows }: { rows?: Record<GeoLevel, Regi
             <thead className="sticky top-0 z-10">
               {/* Row 1: group headers */}
               <tr className="bg-gray-50">
-                <th
-                  rowSpan={2}
-                  className="w-10 bg-gray-50 px-2 py-2 md:w-12 md:px-4"
-                />
+                <th rowSpan={2} className="w-10 bg-gray-50 px-2 py-2 md:w-12 md:px-4" />
                 <th rowSpan={2} className="bg-gray-50 px-2 py-2 md:px-4" />
                 {showRep && (
                   <th

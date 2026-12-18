@@ -13,7 +13,12 @@ import {
   getNsfJobs,
 } from '@/lib/map-config'
 import type { TileProperties, SelectedFeature } from '@/lib/map-config'
-import { DEFAULT_AGENCY_FILTER, type AgencyFilter, type MapGeoConfig, type TileProps } from '@/lib/map-shared'
+import {
+  DEFAULT_AGENCY_FILTER,
+  type AgencyFilter,
+  type MapGeoConfig,
+  type TileProps,
+} from '@/lib/map-shared'
 import { useIsMobile } from '@/hooks/use-mobile'
 import ChoroplethMap, { type MapAboutContent } from './ChoroplethMap'
 import AgencyFilterControl from './AgencyFilterControl'
@@ -46,7 +51,8 @@ function getBaselineDisplayName(tile: TileProperties, geoLevel: GeoLevel): strin
       const geoid = String(tile.GEOID ?? '')
       const num = geoid.slice(-2)
       if (num === '98' && state && state !== 'DC') return stateName(state)
-      const distLabel = num === '00' ? 'At-Large' : num === '98' ? 'No District' : `District ${parseInt(num, 10)}`
+      const distLabel =
+        num === '00' ? 'At-Large' : num === '98' ? 'No District' : `District ${parseInt(num, 10)}`
       return state ? `${state} ${distLabel}` : `District ${geoid}`
     }
     // case 'cities': {
@@ -60,7 +66,13 @@ function getBaselineDisplayName(tile: TileProperties, geoLevel: GeoLevel): strin
 
 // --- Component ---
 
-export default function SCIMap({ initialLat, initialLng, initialZoom, displayLocation = true, aboutContent }: {
+export default function SCIMap({
+  initialLat,
+  initialLng,
+  initialZoom,
+  displayLocation = true,
+  aboutContent,
+}: {
   initialLat?: number | undefined
   initialLng?: number | undefined
   initialZoom?: number | undefined
@@ -165,9 +177,7 @@ export default function SCIMap({ initialLat, initialLng, initialZoom, displayLoc
       displayLocation={displayLocation}
       onGeoLevelChange={setCurrentGeoLevel}
       aboutContent={aboutContent}
-      extraControls={
-        <AgencyFilterControl value={agencyFilter} onValueChange={setAgencyFilter} />
-      }
+      extraControls={<AgencyFilterControl value={agencyFilter} onValueChange={setAgencyFilter} />}
     >
       {isMobile && previewFeature && (
         <MobileInfoCard
