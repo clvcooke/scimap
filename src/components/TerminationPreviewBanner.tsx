@@ -1,8 +1,9 @@
 import { Fragment } from 'react'
+import { archivePath } from '@/lib/map-archive'
 import { NEWEST_DATASET_URL, sessionTerminationSource } from '@/lib/termination-preview'
 
 export function TerminationPreviewBanner({ pathname, tab }: { pathname: string; tab?: unknown }) {
-  if (typeof sessionTerminationSource === 'string') return null
+  if (typeof sessionTerminationSource === 'string' || pathname.startsWith(archivePath)) return null
   if ((pathname === '/insights' || pathname === '/insights/') && tab === 'archived') return null
   return (
     <aside

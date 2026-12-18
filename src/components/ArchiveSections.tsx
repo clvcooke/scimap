@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import type { ArchiveMap } from '@/data/archive-2026/snapshot'
+import { archivePath } from '@/lib/map-archive'
 import { useIsMobile } from '@/hooks/use-mobile'
 
 const ArchivedMap2026 = lazy(() => import('./ArchivedMap2026'))
@@ -57,6 +58,15 @@ export function ArchiveSections2026() {
           else setExpanded(mobile ? [map] : [...expanded, map])
         }}
       >
+        <a
+          href={`${archivePath}${map}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mx-5 inline-block font-semibold text-brand-blue underline underline-offset-4 hover:text-brand-blue-light md:mx-0"
+        >
+          View full archived map <span aria-hidden="true">↗</span>
+          <span className="sr-only">: {title} (opens in a new tab)</span>
+        </a>
         <Suspense fallback={<p role="status">Loading archived map…</p>}>
           <ArchivedMap2026 map={map} />
         </Suspense>
