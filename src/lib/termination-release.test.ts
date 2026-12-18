@@ -250,7 +250,9 @@ describe('atomic termination release loading', () => {
     const f = await fixture()
     const digest = await hash(f.bodies[f.base + 'manifest.json']!)
     f.bodies[f.base + 'manifest.json'] += ' '
-    await expect(loadTerminationReleaseById('test-a', f.fetcher, undefined, digest)).rejects.toThrow('checksum')
+    await expect(
+      loadTerminationReleaseById('test-a', f.fetcher, undefined, digest),
+    ).rejects.toThrow('checksum')
     expect(f.fetcher).toHaveBeenCalledTimes(1)
   })
 
