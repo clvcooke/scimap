@@ -1,4 +1,7 @@
+import { MapArchiveContext } from '@/lib/map-archive'
+import type { Legislature } from '@/lib/legislature'
 import {
+  useContext,
   useState,
   useRef,
   useMemo,
@@ -78,7 +81,7 @@ interface ChoroplethMapProps<K extends string> {
   geoLevels: Record<K, MapGeoConfig>
   defaultLevel: K
   /** Build the inner HTML for the hover tooltip given tile props + current geo level. */
-  renderTooltip: (props: TileProps, geoLevel: K) => string
+  renderTooltip: (props: TileProps, geoLevel: K, members?: Legislature) => string
 
   // --- Layer creation (provide EITHER colorProperty+colorLUT+layerId OR layers callback) ---
   /** Property name for the color scale (used with colorLUT for automatic layer creation). */
@@ -219,7 +222,11 @@ export default function ChoroplethMap<K extends string>({
   }, [showAbout, tourActive])
   const labelsStyle = useLabelsStyle()
 
-  const config = geoLevels[geoLevel]
+  const archive = useContext(MapArchiveContext)
+  const config = useMemo(() => {
+    const level = geoLevels[geoLevel]
+    return archive ? archive.tiles(geoLevel, level) : level
+  }, [archive, geoLevel, geoLevels])
   const domain = colorScaleDomain ?? config.domain
   const colorScale = useMemo(() => createLogColorScale(domain), [domain])
   const dataLayers = useMemo(() => {
@@ -237,7 +244,7 @@ export default function ChoroplethMap<K extends string>({
     }
     return []
   }, [config, colorScale, colorProperty, colorLUT, layerId, layersFn])
-  const outlineLayer = useMemo(() => createStateOutlineLayer(), [])
+  const outlineLayer = useMemo(() => createStateOutlineLayer(archive?.outline), [archive])
   const locationLayer = useMemo(
     () =>
       userLocation
@@ -275,12 +282,12 @@ export default function ChoroplethMap<K extends string>({
 
       const props = info.object.properties
       el.innerHTML = isNoData(props)
-        ? renderNoDataTooltip(props, geoLevel)
-        : renderTooltip(props, geoLevel)
+        ? renderNoDataTooltip(props, geoLevel, archive?.members)
+        : renderTooltip(props, geoLevel, archive?.members)
       el.style.display = 'block'
       positionTooltip(el, info.x, info.y, containerRef.current ?? undefined)
     },
-    [geoLevel, isMobile, renderTooltip],
+    [archive, geoLevel, isMobile, renderTooltip],
   )
 
   const handleClick = useCallback(
@@ -411,10 +418,7 @@ export default function ChoroplethMap<K extends string>({
               )}
             </div>
           )}
-          <ShareMenu
-            pageType={mapType ? `map-${mapType}` : 'map'}
-            context={{ geo_level: geoLevel }}
-          />
+          {!archive && <ShareMenu pageType={mapType ? `map-${mapType}` : 'map'} context={{ geo_level: geoLevel }} />}
         </div>
       </div>
 
@@ -474,8 +478,8 @@ export default function ChoroplethMap<K extends string>({
               className="min-w-0 flex-1 space-y-0.5 [&_.font-semibold]:text-gray-900"
               dangerouslySetInnerHTML={{
                 __html: isNoData(mobileTooltipProps)
-                  ? renderNoDataTooltip(mobileTooltipProps, geoLevel)
-                  : renderTooltip(mobileTooltipProps, geoLevel),
+                  ? renderNoDataTooltip(mobileTooltipProps, geoLevel, archive?.members)
+                  : renderTooltip(mobileTooltipProps, geoLevel, archive?.members),
               }}
             />
             <button
@@ -512,7 +516,7 @@ export default function ChoroplethMap<K extends string>({
               geoLevel={geoLevel as string as LossGeoLevel}
               config={drawerConfig}
               onClose={() => setSelectedProps(null)}
-              fiscalYear={fiscalYear}
+              fiscalYear={archive ? undefined : fiscalYear}
               mapType={mapType}
             />
           </BudgetViewContext>
@@ -520,7 +524,7 @@ export default function ChoroplethMap<K extends string>({
       )}
 
       {children}
-      <MapTour onTourActiveChange={setTourActive} />
+      {!archive && <MapTour onTourActiveChange={setTourActive} />}
     </div>
   )
 }

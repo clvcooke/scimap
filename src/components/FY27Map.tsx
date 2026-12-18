@@ -1,6 +1,7 @@
 import { useLocation } from '@tanstack/react-router'
 import { useState, useMemo } from 'react'
 import { formatCurrency, formatNumber } from '@/lib/constants'
+import type { Legislature } from '@/lib/legislature'
 import { FY27_GEO_LEVELS, FY27_COLOR_PROPERTIES, FY27_AGENCY_DOMAINS } from '@/lib/fy27-map-config'
 import {
   LUT_MAGMA_INV,
@@ -98,8 +99,8 @@ function buildDrawerConfig(agencyFilter: AgencyFilter): BudgetDrawerConfig {
 }
 
 function buildRenderTooltip(agencyFilter: AgencyFilter) {
-  return (p: TileProps, geoLevel: LossGeoLevel) => {
-    const { locationLine, politicianHtml } = buildTooltipHeader(p, geoLevel)
+  return (p: TileProps, geoLevel: LossGeoLevel, members?: Legislature) => {
+    const { locationLine, politicianHtml } = buildTooltipHeader(p, geoLevel, members)
 
     if (agencyFilter === 'nih') {
       const nihEcon = Number(p.econ_budg_NIH_cuts ?? 0)

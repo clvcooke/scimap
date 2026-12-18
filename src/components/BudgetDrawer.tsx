@@ -1,5 +1,6 @@
 import { type ReactNode, useContext, useEffect } from 'react'
 import { BudgetViewContext, saveMapReturn } from '@/lib/scorecard-return'
+import { MapArchiveContext } from '@/lib/map-archive'
 import { DrawerPreview as Drawer } from '@base-ui/react/drawer'
 import { Link } from '@tanstack/react-router'
 import { interpolateOrRd } from 'd3-scale-chromatic'
@@ -88,11 +89,12 @@ function locationLabel(props: TileProps, geoLevel: LossGeoLevel): string {
 }
 
 function PoliticianInfo({ props, geoLevel }: { props: TileProps; geoLevel: LossGeoLevel }) {
+  const members = useContext(MapArchiveContext)?.members
   const lines: ReactNode[] = []
   const { stateCode, cdFp } = getLegislatorKeys(props)
 
   if (geoLevel === 'districts' && stateCode && cdFp) {
-    const rep = getHouseRep(`${stateCode}-${cdFp}`)
+    const rep = getHouseRep(`${stateCode}-${cdFp}`, members)
     if (rep) {
       lines.push(
         <div key="rep" className="text-sm text-gray-500">
@@ -103,7 +105,7 @@ function PoliticianInfo({ props, geoLevel }: { props: TileProps; geoLevel: LossG
   }
 
   if ((geoLevel === 'districts' || geoLevel === 'states') && stateCode) {
-    for (const s of getSenatorsList(stateCode)) {
+    for (const s of getSenatorsList(stateCode, members)) {
       lines.push(
         <div key={`sen-${s.name}`} className="text-sm text-gray-500">
           Sen: {formatPoliticianName(s.name, s.party)}

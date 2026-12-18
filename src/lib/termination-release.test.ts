@@ -246,6 +246,14 @@ describe('atomic termination release loading', () => {
       expect(f.fetcher).not.toHaveBeenCalled()
     },
   )
+  it('rejects changes to an archived manifest before loading any artifacts', async () => {
+    const f = await fixture()
+    const digest = await hash(f.bodies[f.base + 'manifest.json']!)
+    f.bodies[f.base + 'manifest.json'] += ' '
+    await expect(loadTerminationReleaseById('test-a', f.fetcher, undefined, digest)).rejects.toThrow('checksum')
+    expect(f.fetcher).toHaveBeenCalledTimes(1)
+  })
+
   it('rejects a pinned manifest for a different release before loading artifacts', async () => {
     const f = await fixture()
     f.manifest.release_id = 'test-b'

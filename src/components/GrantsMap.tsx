@@ -1,3 +1,4 @@
+import type { Legislature } from '@/lib/legislature'
 import { useTerminationRelease } from '@/lib/termination-release-context'
 import { useState, useMemo, useCallback } from 'react'
 import type { PickingInfo, Position } from '@deck.gl/core'
@@ -38,8 +39,8 @@ function buildRenderTooltip(agencyFilter: AgencyFilter) {
   const curEconProp = GRANTS_CURRENT_ECON_PROPERTIES[agencyFilter]
   const curJobProp = GRANTS_CURRENT_JOB_PROPERTIES[agencyFilter]
   const prefix = AGENCY_PREFIX[agencyFilter]
-  return (p: TileProps, geoLevel: LossGeoLevel) => {
-    const { locationLine, politicianHtml } = buildTooltipHeader(p, geoLevel)
+  return (p: TileProps, geoLevel: LossGeoLevel, members?: Legislature) => {
+    const { locationLine, politicianHtml } = buildTooltipHeader(p, geoLevel, members)
     const cumEcon = Number(p[cumEconProp] ?? 0)
     const curEcon = Number(p[curEconProp] ?? 0)
     const cumJobs = Number(p[cumJobProp] ?? 0)

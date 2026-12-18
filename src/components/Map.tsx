@@ -125,11 +125,11 @@ export default function SCIMap({ initialLat, initialLng, initialZoom, displayLoc
 
   const layersFn = useCallback(
     (config: MapGeoConfig) => {
-      const geoConfig = Object.values(GEO_LEVELS).find((g) => g.tileUrl === config.tileUrl) ?? GEO_LEVELS.states
+      const geoConfig = { ...GEO_LEVELS[currentGeoLevel], ...config }
       const colorScale = createColorScale(geoConfig, false, activeDomain)
       return [createBaselineLayer(geoConfig, false, colorScale, agencyFilter)]
     },
-    [agencyFilter, activeDomain],
+    [agencyFilter, activeDomain, currentGeoLevel],
   )
 
   const handleClick = useCallback(
