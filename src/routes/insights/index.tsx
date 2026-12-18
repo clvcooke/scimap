@@ -1,15 +1,12 @@
 import { lazy, Suspense, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { BookOpen, ExternalLink, Newspaper, Archive, ChevronDown, PenLine } from 'lucide-react'
+import { BookOpen, ExternalLink, Newspaper, Archive, PenLine } from 'lucide-react'
+import { ArchiveSections2026, ArchiveSection } from '@/components/ArchiveSections'
 import MapAttribution from '@/components/MapAttribution'
 import { InlineMarkdown } from '@/components/InlineMarkdown'
-import {
-  Tabs,
-  TabsList,
-  TabsTrigger,
-  TabsContent,
-} from '@/components/ui/tabs'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { getArticles, getBlogPosts, getPage } from '@/lib/content'
+import { archiveReady } from '@/lib/map-archive'
 
 const IDCMap = lazy(() => import('@/components/IDCMap'))
 const FY26Map = lazy(() => import('@/components/FY26Map'))
@@ -20,9 +17,7 @@ type Tab = (typeof VALID_TABS)[number]
 export const Route = createFileRoute('/insights/')({
   component: InsightsPage,
   validateSearch: (search: Record<string, unknown>): { tab?: Tab } => {
-    const tab = VALID_TABS.includes(search.tab as Tab)
-      ? (search.tab as Tab)
-      : undefined
+    const tab = VALID_TABS.includes(search.tab as Tab) ? (search.tab as Tab) : undefined
     return tab !== undefined ? { tab } : {}
   },
 })
@@ -35,27 +30,12 @@ const PAGE = getPage('insights')
 
 /* ── Collapsible section ───────────────────────────────────────────── */
 
-function CollapsibleSection({
-  title,
-  children,
-}: {
-  title: string
-  children: React.ReactNode
-}) {
+function CollapsibleSection({ title, children }: { title: string; children: React.ReactNode }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="rounded-lg border border-gray-200 bg-white shadow-sm">
-      <button
-        onClick={() => setOpen(!open)}
-        className="flex w-full cursor-pointer items-center justify-between px-5 py-4 text-left text-lg font-semibold text-gray-900 hover:bg-gray-50"
-      >
-        {title}
-        <ChevronDown
-          className={`h-5 w-5 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`}
-        />
-      </button>
-      {open && <div className="border-t border-gray-200 px-5 py-5">{children}</div>}
-    </div>
+    <ArchiveSection title={title} open={open} onToggle={() => setOpen(!open)}>
+      {children}
+    </ArchiveSection>
   )
 }
 
@@ -77,7 +57,7 @@ function InsightsPage() {
         }}
         className="w-full gap-0"
       >
-        <div className="w-full bg-white px-6 pt-6">
+        <div className="w-full bg-white px-2 pt-6 sm:px-6">
           <div className="mx-auto max-w-4xl">
             <h1 className="text-2xl font-bold text-brand-blue">Insights</h1>
             <p className="mt-1 text-sm text-gray-500">
@@ -87,7 +67,7 @@ function InsightsPage() {
             <div className="-mb-px mt-5 border-b border-gray-200">
               <TabsList
                 variant="line"
-                className="h-10 w-full justify-start gap-0"
+                className="w-full flex-wrap justify-start gap-0 group-data-horizontal/tabs:h-auto"
               >
                 <TabsTrigger
                   value="research"
@@ -126,9 +106,7 @@ function InsightsPage() {
         <TabsContent value="research" className="text-base">
           <div className="w-full px-6 py-8 md:py-10">
             <div className="mx-auto max-w-4xl">
-              <p className="mb-6 leading-relaxed text-gray-600">
-                {a.research_intro}
-              </p>
+              <p className="mb-6 leading-relaxed text-gray-600">{a.research_intro}</p>
 
               <div className="space-y-4">
                 {ARTICLES.map((article) => (
@@ -136,8 +114,8 @@ function InsightsPage() {
                     key={article.title}
                     className="flex gap-5 rounded-lg border border-gray-200 bg-white p-5 shadow-sm"
                   >
-                    {article.image && (
-                      article.url ? (
+                    {article.image &&
+                      (article.url ? (
                         <a
                           href={article.url}
                           target="_blank"
@@ -156,8 +134,7 @@ function InsightsPage() {
                           alt=""
                           className="hidden h-28 w-28 shrink-0 rounded-md object-cover sm:block"
                         />
-                      )
-                    )}
+                      ))}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-3">
                         {article.url ? (
@@ -170,9 +147,7 @@ function InsightsPage() {
                             {article.title}
                           </a>
                         ) : (
-                          <span className="font-semibold text-gray-900">
-                            {article.title}
-                          </span>
+                          <span className="font-semibold text-gray-900">{article.title}</span>
                         )}
                         {article.url && (
                           <a
@@ -187,7 +162,11 @@ function InsightsPage() {
                       </div>
                       {article.date && (
                         <p className="mt-1 text-sm text-gray-400">
-                          {new Date(article.date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+                          {new Date(article.date).toLocaleDateString('en-US', {
+                            year: 'numeric',
+                            month: 'long',
+                            day: 'numeric',
+                          })}
                         </p>
                       )}
                       <p className="mt-2 text-[15px] leading-relaxed text-gray-500">
@@ -261,12 +240,8 @@ function InsightsPage() {
           <div className="w-full px-6 py-8 md:py-10">
             <div className="mx-auto max-w-4xl">
               <div className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm md:p-8">
-                <h2 className="text-lg font-semibold text-gray-900">
-                  {a.substack_heading}
-                </h2>
-                <p className="mt-2 leading-relaxed text-gray-500">
-                  {a.substack_description}
-                </p>
+                <h2 className="text-lg font-semibold text-gray-900">{a.substack_heading}</h2>
+                <p className="mt-2 leading-relaxed text-gray-500">{a.substack_description}</p>
                 <a
                   href={a.substack_url}
                   target="_blank"
@@ -283,14 +258,35 @@ function InsightsPage() {
 
         {/* ── Archived Maps ────────────────────────────────────────── */}
         <TabsContent value="archived" className="text-base">
-          <div className="w-full px-6 py-8 md:py-10">
-            <div className="mx-auto max-w-4xl space-y-4">
-              <CollapsibleSection title="Analysis of Research Infrastructure Funding, 2025">
-                <p className="mb-6 leading-relaxed text-gray-600">
-                  {a.idc_intro}
+          <Tabs
+            defaultValue={archiveReady ? '2026' : '2025'}
+            className="mx-auto w-full max-w-7xl gap-6 px-2 py-8 md:px-6 md:py-10"
+          >
+            <TabsList aria-label="Archive year">
+              {archiveReady && <TabsTrigger value="2026">2026</TabsTrigger>}
+              <TabsTrigger value="2025">2025</TabsTrigger>
+            </TabsList>
+            {archiveReady && (
+              <TabsContent value="2026" className="space-y-6">
+                <h2 className="text-xl font-bold text-brand-blue">2026 · 119th Congress</h2>
+                <p className="text-gray-600">
+                  These snapshots preserve the districts and member information shown in the public
+                  maps on December 18, 2026. Grant termination data runs through October 26, 2026.
                 </p>
+                <ArchiveSections2026 />
+              </TabsContent>
+            )}
+            <TabsContent value="2025" className="space-y-6">
+              <CollapsibleSection title="Analysis of Research Infrastructure Funding, 2025">
+                <p className="mb-6 leading-relaxed text-gray-600">{a.idc_intro}</p>
                 <div className="relative h-125 md:h-150">
-                  <Suspense fallback={<div className="flex h-full items-center justify-center text-gray-400">Loading map…</div>}>
+                  <Suspense
+                    fallback={
+                      <div className="flex h-full items-center justify-center text-gray-400">
+                        Loading map…
+                      </div>
+                    }
+                  >
                     <IDCMap />
                   </Suspense>
                 </div>
@@ -299,14 +295,20 @@ function InsightsPage() {
 
               <CollapsibleSection title="Analysis of White House FY26 Budget Proposal">
                 <div className="relative h-125 md:h-150">
-                  <Suspense fallback={<div className="flex h-full items-center justify-center text-gray-400">Loading map…</div>}>
+                  <Suspense
+                    fallback={
+                      <div className="flex h-full items-center justify-center text-gray-400">
+                        Loading map…
+                      </div>
+                    }
+                  >
                     <FY26Map />
                   </Suspense>
                 </div>
                 <MapAttribution />
               </CollapsibleSection>
-            </div>
-          </div>
+            </TabsContent>
+          </Tabs>
         </TabsContent>
       </Tabs>
     </div>

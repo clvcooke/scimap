@@ -69,7 +69,7 @@ scripts/            # Python data processing scripts
 
 `ChoroplethMap.tsx` is the reusable base for choropleth maps. It handles viewport state, hover/click interactions, detail drawers, tooltips, and mobile responsiveness. Specialized maps (`FY27Map`, `FY26Map`, `GrantsMap`, `IDCMap`) configure it via props.
 
-`Map.tsx` (baseline) is the original map component with its own implementation — it predates `ChoroplethMap` and has not been refactored to use it.
+`Map.tsx` (baseline) uses `ChoroplethMap` with a custom layer factory.
 
 Each map type has a corresponding config file in `lib/` (e.g., `fy27-map-config.ts`) that defines:
 - `GEO_LEVELS` — tile URLs, zoom ranges, unique ID properties per geographic level

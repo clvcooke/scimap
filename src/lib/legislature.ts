@@ -10,17 +10,18 @@ interface Senators {
   senior: { name: string; party: string }
 }
 
-const data = legislatureData as {
+export interface Legislature {
   reps: Record<string, Rep>
   sens: Record<string, Senators>
 }
 
-export function getHouseRep(district: string): Rep | null {
+export function getHouseRep(district: string, data: Legislature = legislatureData): Rep | null {
   return data.reps[district] ?? null
 }
 
 export function getSenatorsList(
   stateCode: string,
+  data: Legislature = legislatureData,
 ): { name: string; party: string }[] {
   const senators = data.sens[stateCode]
   if (!senators) return []

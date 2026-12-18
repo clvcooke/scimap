@@ -1,6 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 import FY27Map from '../components/FY27Map'
 import FY27BudgetTable from '../components/FY27BudgetTable'
+import states from '@/data/table_fy27_states.json'
+import counties from '@/data/table_fy27_counties.json'
+import districts from '@/data/table_fy27_districts.json'
 import { validateMapSearch, useScrollToTop } from '@/lib/map-search-params'
 import { getPage } from '@/lib/content'
 import { MapHeader } from '@/components/MapHeader'
@@ -15,7 +18,11 @@ export const Route = createFileRoute('/fy27')({
 })
 
 const PAGE = getPage('map-fy27')
-const ABOUT: MapAboutContent = { heading: PAGE.attrs.heading, description: PAGE.attrs.description, dataSources: PAGE.attrs.data_sources }
+const ABOUT: MapAboutContent = {
+  heading: PAGE.attrs.heading,
+  description: PAGE.attrs.description,
+  dataSources: PAGE.attrs.data_sources,
+}
 
 function FY27Route() {
   const { lat, lng, zoom } = Route.useSearch()
@@ -32,7 +39,7 @@ function FY27Route() {
       </div>
       <MapZipSearch mapRoute="/fy27" />
       <MapAttribution />
-      <FY27BudgetTable />
+      <FY27BudgetTable rows={{ states, counties, districts }} />
     </>
   )
 }

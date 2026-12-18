@@ -69,13 +69,14 @@ export function TerminationReleaseProvider({
     )
   return <ReleaseContext.Provider value={release}>{children}</ReleaseContext.Provider>
 }
-export function TerminationReleaseDetails() {
+export function TerminationReleaseDetails({ archived = false }: { archived?: boolean }) {
   const { manifest, manifestUrl, downloads } = useTerminationRelease()
   return (
     <aside
       className="bg-gray-50 px-4 py-3 text-sm text-gray-700"
       aria-label="Termination data release"
     >
+      {archived && <p className="break-all">Archived dataset: {manifest.release_id}</p>}
       <p>
         Reporting week: <time>{manifest.reporting_week}</time> · Data through:{' '}
         <time>{manifest.as_of}</time>

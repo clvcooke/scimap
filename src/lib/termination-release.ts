@@ -226,11 +226,15 @@ export async function loadTerminationReleaseById(
   releaseId: string,
   fetcher: typeof fetch = fetch,
   signal?: AbortSignal,
+  manifestSha256?: string,
 ): Promise<TerminationRelease> {
   const manifestUrl = releaseManifestUrl(releaseId)
   if (!manifestUrl) throw new Error('Invalid preview dataset ID')
   // A pinned preview trusts the manifest at the immutable release URL, not a mutable selection.
-  const manifest = await fetchJson(manifestUrl, fetcher, signal)
+  const manifest =
+    manifestSha256 === undefined
+      ? await fetchJson(manifestUrl, fetcher, signal)
+      : await verifiedJson(manifestUrl, manifestSha256, fetcher, signal)
   return assembleRelease(manifest, releaseId, manifestUrl, fetcher, signal)
 }
 

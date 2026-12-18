@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react'
 import { formatCurrency, formatNumber } from '@/lib/constants'
+import type { Legislature } from '@/lib/legislature'
 import { FY27_GEO_LEVELS, FY27_COLOR_PROPERTIES, FY27_AGENCY_DOMAINS } from '@/lib/fy27-map-config'
 import {
   LUT_MAGMA_INV,
@@ -19,16 +20,48 @@ function buildDrawerConfig(agencyFilter: AgencyFilter): BudgetDrawerConfig {
     stats: (p) => {
       const stats = []
       if (agencyFilter === 'both') {
-        stats.push({ label: 'Total Economic Loss', value: Number(p.econ_budg_total_cuts ?? 0), format: 'currency' as const })
-        stats.push({ label: 'NIH Cuts', value: Number(p.econ_budg_NIH_cuts ?? 0), format: 'currency' as const })
-        stats.push({ label: 'NSF Cuts', value: Number(p.econ_budg_NSF_cuts ?? 0), format: 'currency' as const })
-        stats.push({ label: 'Jobs Lost', value: Number(p.jobs_budg_total_cuts ?? 0), format: 'number' as const })
+        stats.push({
+          label: 'Total Economic Loss',
+          value: Number(p.econ_budg_total_cuts ?? 0),
+          format: 'currency' as const,
+        })
+        stats.push({
+          label: 'NIH Cuts',
+          value: Number(p.econ_budg_NIH_cuts ?? 0),
+          format: 'currency' as const,
+        })
+        stats.push({
+          label: 'NSF Cuts',
+          value: Number(p.econ_budg_NSF_cuts ?? 0),
+          format: 'currency' as const,
+        })
+        stats.push({
+          label: 'Jobs Lost',
+          value: Number(p.jobs_budg_total_cuts ?? 0),
+          format: 'number' as const,
+        })
       } else if (agencyFilter === 'nih') {
-        stats.push({ label: 'NIH Economic Loss', value: Number(p.econ_budg_NIH_cuts ?? 0), format: 'currency' as const })
-        stats.push({ label: 'Jobs Lost', value: Number(p.jobs_budg_NIH_cuts ?? 0), format: 'number' as const })
+        stats.push({
+          label: 'NIH Economic Loss',
+          value: Number(p.econ_budg_NIH_cuts ?? 0),
+          format: 'currency' as const,
+        })
+        stats.push({
+          label: 'Jobs Lost',
+          value: Number(p.jobs_budg_NIH_cuts ?? 0),
+          format: 'number' as const,
+        })
       } else {
-        stats.push({ label: 'NSF Economic Loss', value: Number(p.econ_budg_NSF_cuts ?? 0), format: 'currency' as const })
-        stats.push({ label: 'Jobs Lost', value: Number(p.jobs_budg_NSF_cuts ?? 0), format: 'number' as const })
+        stats.push({
+          label: 'NSF Economic Loss',
+          value: Number(p.econ_budg_NSF_cuts ?? 0),
+          format: 'currency' as const,
+        })
+        stats.push({
+          label: 'Jobs Lost',
+          value: Number(p.jobs_budg_NSF_cuts ?? 0),
+          format: 'number' as const,
+        })
       }
       return stats
     },
@@ -42,8 +75,18 @@ function buildDrawerConfig(agencyFilter: AgencyFilter): BudgetDrawerConfig {
           sections.push({
             title: 'Agency Breakdown',
             rows: [
-              { key: 'NIH', name: 'National Institutes of Health', value: nihVal, format: 'currency' as const },
-              { key: 'NSF', name: 'National Science Foundation', value: nsfVal, format: 'currency' as const },
+              {
+                key: 'NIH',
+                name: 'National Institutes of Health',
+                value: nihVal,
+                format: 'currency' as const,
+              },
+              {
+                key: 'NSF',
+                name: 'National Science Foundation',
+                value: nsfVal,
+                format: 'currency' as const,
+              },
             ],
           })
         }
@@ -55,8 +98,8 @@ function buildDrawerConfig(agencyFilter: AgencyFilter): BudgetDrawerConfig {
 }
 
 function buildRenderTooltip(agencyFilter: AgencyFilter) {
-  return (p: TileProps, geoLevel: LossGeoLevel) => {
-    const { locationLine, politicianHtml } = buildTooltipHeader(p, geoLevel)
+  return (p: TileProps, geoLevel: LossGeoLevel, members?: Legislature) => {
+    const { locationLine, politicianHtml } = buildTooltipHeader(p, geoLevel, members)
 
     if (agencyFilter === 'nih') {
       const nihEcon = Number(p.econ_budg_NIH_cuts ?? 0)
@@ -99,17 +142,20 @@ function buildRenderTooltip(agencyFilter: AgencyFilter) {
   }
 }
 
-export default function FY27Map({ initialLat, initialLng, initialZoom, aboutContent }: {
+export default function FY27Map({
+  initialLat,
+  initialLng,
+  initialZoom,
+  aboutContent,
+}: {
   initialLat?: number | undefined
   initialLng?: number | undefined
   initialZoom?: number | undefined
   aboutContent?: MapAboutContent
 }) {
   const [agencyFilter, setAgencyFilter] = useState<AgencyFilter>(DEFAULT_AGENCY_FILTER)
-  const [geoLevel, setGeoLevel] = useState<LossGeoLevel>('districts')
 
   const colorProperty = FY27_COLOR_PROPERTIES[agencyFilter]
-  const colorScaleDomain = FY27_AGENCY_DOMAINS[agencyFilter][geoLevel]
   const drawerConfig = useMemo(() => buildDrawerConfig(agencyFilter), [agencyFilter])
   const renderTooltip = useMemo(() => buildRenderTooltip(agencyFilter), [agencyFilter])
 
@@ -118,7 +164,8 @@ export default function FY27Map({ initialLat, initialLng, initialZoom, aboutCont
       geoLevels={FY27_GEO_LEVELS}
       defaultLevel="districts"
       colorProperty={colorProperty}
-      colorScaleDomain={colorScaleDomain}
+      agencyFilter={agencyFilter}
+      agencyDomains={FY27_AGENCY_DOMAINS[agencyFilter]}
       colorLUT={LUT_MAGMA_INV}
       layerId="fy27-mvt"
       useMagma
@@ -130,7 +177,6 @@ export default function FY27Map({ initialLat, initialLng, initialZoom, aboutCont
       initialLng={initialLng}
       initialZoom={initialZoom}
       aboutContent={aboutContent}
-      onGeoLevelChange={setGeoLevel as (level: string) => void}
       extraControls={
         <AgencyFilterControl
           value={agencyFilter}

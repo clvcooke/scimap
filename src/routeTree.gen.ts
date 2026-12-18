@@ -27,6 +27,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as InsightsIndexRouteImport } from './routes/insights/index'
 import { Route as ReviewReleaseIdRouteImport } from './routes/review/$releaseId'
 import { Route as InsightsSlugRouteImport } from './routes/insights/$slug'
+import { Route as InsightsArchive2026MapRouteImport } from './routes/insights/archive/2026/$map'
 
 const TakeActionRoute = TakeActionRouteImport.update({
   id: '/take-action',
@@ -118,6 +119,11 @@ const InsightsSlugRoute = InsightsSlugRouteImport.update({
   path: '/insights/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InsightsArchive2026MapRoute = InsightsArchive2026MapRouteImport.update({
+  id: '/insights/archive/2026/$map',
+  path: '/insights/archive/2026/$map',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -138,6 +144,7 @@ export interface FileRoutesByFullPath {
   '/insights/$slug': typeof InsightsSlugRoute
   '/review/$releaseId': typeof ReviewReleaseIdRoute
   '/insights/': typeof InsightsIndexRoute
+  '/insights/archive/2026/$map': typeof InsightsArchive2026MapRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -158,6 +165,7 @@ export interface FileRoutesByTo {
   '/insights/$slug': typeof InsightsSlugRoute
   '/review/$releaseId': typeof ReviewReleaseIdRoute
   '/insights': typeof InsightsIndexRoute
+  '/insights/archive/2026/$map': typeof InsightsArchive2026MapRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -179,6 +187,7 @@ export interface FileRoutesById {
   '/insights/$slug': typeof InsightsSlugRoute
   '/review/$releaseId': typeof ReviewReleaseIdRoute
   '/insights/': typeof InsightsIndexRoute
+  '/insights/archive/2026/$map': typeof InsightsArchive2026MapRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -201,6 +210,7 @@ export interface FileRouteTypes {
     | '/insights/$slug'
     | '/review/$releaseId'
     | '/insights/'
+    | '/insights/archive/2026/$map'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -221,6 +231,7 @@ export interface FileRouteTypes {
     | '/insights/$slug'
     | '/review/$releaseId'
     | '/insights'
+    | '/insights/archive/2026/$map'
   id:
     | '__root__'
     | '/'
@@ -241,6 +252,7 @@ export interface FileRouteTypes {
     | '/insights/$slug'
     | '/review/$releaseId'
     | '/insights/'
+    | '/insights/archive/2026/$map'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -262,6 +274,7 @@ export interface RootRouteChildren {
   InsightsSlugRoute: typeof InsightsSlugRoute
   ReviewReleaseIdRoute: typeof ReviewReleaseIdRoute
   InsightsIndexRoute: typeof InsightsIndexRoute
+  InsightsArchive2026MapRoute: typeof InsightsArchive2026MapRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -392,6 +405,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InsightsSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/insights/archive/2026/$map': {
+      id: '/insights/archive/2026/$map'
+      path: '/insights/archive/2026/$map'
+      fullPath: '/insights/archive/2026/$map'
+      preLoaderRoute: typeof InsightsArchive2026MapRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -414,6 +434,7 @@ const rootRouteChildren: RootRouteChildren = {
   InsightsSlugRoute: InsightsSlugRoute,
   ReviewReleaseIdRoute: ReviewReleaseIdRoute,
   InsightsIndexRoute: InsightsIndexRoute,
+  InsightsArchive2026MapRoute: InsightsArchive2026MapRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

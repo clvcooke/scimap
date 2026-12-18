@@ -14,6 +14,18 @@ import { TerminationPreviewBanner } from './TerminationPreviewBanner'
 import { TerminationReleaseProvider } from './TerminationReleaseProvider'
 import { useTerminationRelease } from '@/lib/termination-release-context'
 
+it('excludes the archived tab from the session preview until returning to live maps', () => {
+  const { rerender } = render(<TerminationPreviewBanner pathname="/insights" tab="archived" />)
+  expect(screen.queryByText(/Previewing dataset/)).not.toBeInTheDocument()
+  rerender(<TerminationPreviewBanner pathname="/insights/" tab="archived" />)
+  expect(screen.queryByText(/Previewing dataset/)).not.toBeInTheDocument()
+  rerender(<TerminationPreviewBanner pathname="/insights/archive/2026/grants" />)
+  expect(screen.queryByText(/Previewing dataset/)).not.toBeInTheDocument()
+  rerender(<TerminationPreviewBanner pathname="/maps" />)
+  expect(screen.getByText(/Previewing dataset test-pinned/)).toBeInTheDocument()
+  cleanup()
+})
+
 function Consumer() {
   return <p>Loaded {useTerminationRelease().manifest.release_id}</p>
 }
@@ -22,7 +34,7 @@ it('shows the entry URL pin and keeps both routes on it after client navigation 
   loaders.loadPinned.mockResolvedValue({ manifest: { release_id: 'test-pinned' } })
   render(
     <>
-      <TerminationPreviewBanner />
+      <TerminationPreviewBanner pathname="/grants" />
       <TerminationReleaseProvider>
         <Consumer />
       </TerminationReleaseProvider>

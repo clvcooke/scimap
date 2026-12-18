@@ -1,4 +1,14 @@
-import { useState, useRef, useMemo, useCallback, useEffect, type ReactNode } from 'react'
+import { MapArchiveContext } from '@/lib/map-archive'
+import type { Legislature } from '@/lib/legislature'
+import {
+  useContext,
+  useState,
+  useRef,
+  useMemo,
+  useCallback,
+  useEffect,
+  type ReactNode,
+} from 'react'
 import { Map } from 'react-map-gl/maplibre'
 import DeckGL from '@deck.gl/react'
 import type { Layer, PickingInfo } from '@deck.gl/core'
@@ -17,6 +27,7 @@ import {
   getLegislatorKeys,
   isNoData,
   renderNoDataTooltip,
+  type AgencyFilter,
   type MapGeoConfig,
   type TileProps,
   type LossGeoLevel,
@@ -58,8 +69,7 @@ function trackGeographyClick(
     last_state_name: props.state_name != null ? String(props.state_name) : undefined,
     last_map_type: mapType,
     last_geo_level: geoLevel,
-    last_district_viewed:
-      geoLevel === 'districts' && cdFp ? `${stateCode}-${cdFp}` : undefined,
+    last_district_viewed: geoLevel === 'districts' && cdFp ? `${stateCode}-${cdFp}` : undefined,
   })
 }
 
@@ -67,7 +77,7 @@ interface ChoroplethMapProps<K extends string> {
   geoLevels: Record<K, MapGeoConfig>
   defaultLevel: K
   /** Build the inner HTML for the hover tooltip given tile props + current geo level. */
-  renderTooltip: (props: TileProps, geoLevel: K) => string
+  renderTooltip: (props: TileProps, geoLevel: K, members?: Legislature) => string
 
   // --- Layer creation (provide EITHER colorProperty+colorLUT+layerId OR layers callback) ---
   /** Property name for the color scale (used with colorLUT for automatic layer creation). */
@@ -81,8 +91,8 @@ interface ChoroplethMapProps<K extends string> {
 
   useMagma?: boolean
   colorScheme?: ColorScheme
-  /** Override the domain used for the color scale legend. */
-  colorScaleDomain?: [number, number]
+  agencyFilter?: AgencyFilter
+  agencyDomains?: Record<K, [number, number]>
   /** Extra deck.gl layers to render on top (e.g. cluster layer). */
   extraLayers?: Layer[]
   /** Click handler forwarded to DeckGL. */
@@ -121,7 +131,8 @@ export default function ChoroplethMap<K extends string>({
   layers: layersFn,
   useMagma = false,
   colorScheme,
-  colorScaleDomain,
+  agencyFilter,
+  agencyDomains,
   extraLayers = [],
   onMapClick,
   controllerDisabled = false,
@@ -171,17 +182,30 @@ export default function ChoroplethMap<K extends string>({
   }, [showAbout, tourActive])
   const labelsStyle = useLabelsStyle()
 
-  const config = geoLevels[geoLevel]
-  const domain = colorScaleDomain ?? config.domain
+  const archive = useContext(MapArchiveContext)
+  const config = useMemo(() => {
+    const level = geoLevels[geoLevel]
+    if (archive) return archive.tiles(geoLevel, level, agencyFilter)
+    return agencyDomains ? { ...level, domain: agencyDomains[geoLevel] } : level
+  }, [archive, geoLevel, geoLevels, agencyFilter, agencyDomains])
+  const { domain } = config
   const colorScale = useMemo(() => createLogColorScale(domain), [domain])
   const dataLayers = useMemo(() => {
     if (layersFn) return layersFn(config)
     if (colorProperty && colorLUT) {
-      return [createChoroplethLayer(config, colorScale, colorProperty, colorLUT, layerId ?? 'choropleth-mvt')]
+      return [
+        createChoroplethLayer(
+          config,
+          colorScale,
+          colorProperty,
+          colorLUT,
+          layerId ?? 'choropleth-mvt',
+        ),
+      ]
     }
     return []
   }, [config, colorScale, colorProperty, colorLUT, layerId, layersFn])
-  const outlineLayer = useMemo(() => createStateOutlineLayer(), [])
+  const outlineLayer = useMemo(() => createStateOutlineLayer(archive?.outline), [archive])
   const locationLayer = useMemo(
     () =>
       userLocation
@@ -206,7 +230,6 @@ export default function ChoroplethMap<K extends string>({
     setUserLocation([lng, lat])
   }, [])
 
-
   const onHover = useCallback(
     (info: { x: number; y: number; object?: { properties?: TileProps } }) => {
       if (isMobile) return
@@ -219,11 +242,13 @@ export default function ChoroplethMap<K extends string>({
       }
 
       const props = info.object.properties
-      el.innerHTML = isNoData(props) ? renderNoDataTooltip(props, geoLevel) : renderTooltip(props, geoLevel)
+      el.innerHTML = isNoData(props)
+        ? renderNoDataTooltip(props, geoLevel, archive?.members)
+        : renderTooltip(props, geoLevel, archive?.members)
       el.style.display = 'block'
       positionTooltip(el, info.x, info.y, containerRef.current ?? undefined)
     },
-    [geoLevel, isMobile, renderTooltip],
+    [archive, geoLevel, isMobile, renderTooltip],
   )
 
   const handleClick = useCallback(
@@ -269,10 +294,17 @@ export default function ChoroplethMap<K extends string>({
   )
 
   return (
-    <div ref={containerRef} data-tour="map-canvas" className="absolute inset-x-4 inset-y-2 overflow-hidden rounded-xl shadow-lg md:inset-x-16 md:inset-y-8">
+    <div
+      ref={containerRef}
+      data-tour="map-canvas"
+      className="absolute inset-x-4 inset-y-2 overflow-hidden rounded-xl shadow-lg md:inset-x-16 md:inset-y-8"
+    >
       {/* Top bar: region selector (left) + info/share (right) */}
       <div className="pointer-events-none absolute left-2 right-2 top-2 z-10 flex items-start justify-between md:left-4 md:right-4 md:top-4">
-        <div data-tour="map-toggles" className="pointer-events-auto flex flex-col gap-2 md:rounded-lg md:bg-white/90 md:p-3 md:shadow-md md:backdrop-blur-sm">
+        <div
+          data-tour="map-toggles"
+          className="pointer-events-auto flex flex-col gap-2 md:rounded-lg md:bg-white/90 md:p-3 md:shadow-md md:backdrop-blur-sm"
+        >
           <Tabs
             value={geoLevel}
             onValueChange={(v: string) => {
@@ -316,8 +348,13 @@ export default function ChoroplethMap<K extends string>({
               {showAbout && !tourActive && (
                 <div className="absolute right-0 top-full mt-2 w-72 rounded-lg bg-white/95 p-4 shadow-lg backdrop-blur-sm md:w-96 md:p-5">
                   <div className="mb-2 flex items-start justify-between md:mb-3">
-                    <h4 className="text-sm font-semibold text-gray-900 md:text-base">{aboutContent.heading ?? 'About This Map'}</h4>
-                    <button onClick={() => setShowAbout(false)} className="ml-2 rounded p-0.5 text-gray-400 hover:text-gray-600">
+                    <h4 className="text-sm font-semibold text-gray-900 md:text-base">
+                      {aboutContent.heading ?? 'About This Map'}
+                    </h4>
+                    <button
+                      onClick={() => setShowAbout(false)}
+                      className="ml-2 rounded p-0.5 text-gray-400 hover:text-gray-600"
+                    >
                       <X className="h-4 w-4" />
                     </button>
                   </div>
@@ -326,10 +363,14 @@ export default function ChoroplethMap<K extends string>({
                   </p>
                   {aboutContent.dataSources && aboutContent.dataSources.length > 0 && (
                     <div className="mt-3 border-t border-gray-200 pt-2 md:mt-4 md:pt-3">
-                      <span className="text-[11px] font-medium text-gray-400 md:text-xs">Data Sources</span>
+                      <span className="text-[11px] font-medium text-gray-400 md:text-xs">
+                        Data Sources
+                      </span>
                       <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-gray-500 md:gap-x-3 md:gap-y-1 md:text-xs">
                         {aboutContent.dataSources.map((s) => (
-                          <span key={s}><InlineMarkdown>{s}</InlineMarkdown></span>
+                          <span key={s}>
+                            <InlineMarkdown>{s}</InlineMarkdown>
+                          </span>
                         ))}
                       </div>
                     </div>
@@ -338,7 +379,12 @@ export default function ChoroplethMap<K extends string>({
               )}
             </div>
           )}
-          <ShareMenu pageType={mapType ? `map-${mapType}` : 'map'} context={{ geo_level: geoLevel }} />
+          {(!archive || archive.standalone) && (
+            <ShareMenu
+              pageType={mapType ? `map-${mapType}` : 'map'}
+              context={{ geo_level: geoLevel }}
+            />
+          )}
         </div>
       </div>
 
@@ -351,7 +397,9 @@ export default function ChoroplethMap<K extends string>({
         layers={[...dataLayers, outlineLayer, ...extraLayers, locationLayer].filter(Boolean)}
         useDevicePixels={false}
         deviceProps={{ webgl: { preserveDrawingBuffer: true } }}
-        getCursor={({ isDragging, isHovering }) => (isDragging ? 'grabbing' : isHovering && (drawerConfig || onMapClick) ? 'pointer' : 'grab')}
+        getCursor={({ isDragging, isHovering }) =>
+          isDragging ? 'grabbing' : isHovering && (drawerConfig || onMapClick) ? 'pointer' : 'grab'
+        }
         onHover={onHover}
         onClick={handleClick}
       >
@@ -396,8 +444,8 @@ export default function ChoroplethMap<K extends string>({
               className="min-w-0 flex-1 space-y-0.5 [&_.font-semibold]:text-gray-900"
               dangerouslySetInnerHTML={{
                 __html: isNoData(mobileTooltipProps)
-                  ? renderNoDataTooltip(mobileTooltipProps, geoLevel)
-                  : renderTooltip(mobileTooltipProps, geoLevel),
+                  ? renderNoDataTooltip(mobileTooltipProps, geoLevel, archive?.members)
+                  : renderTooltip(mobileTooltipProps, geoLevel, archive?.members),
               }}
             />
             <button
@@ -431,14 +479,14 @@ export default function ChoroplethMap<K extends string>({
             geoLevel={geoLevel as string as LossGeoLevel}
             config={drawerConfig}
             onClose={() => setSelectedProps(null)}
-            fiscalYear={fiscalYear}
+            fiscalYear={archive ? undefined : fiscalYear}
             mapType={mapType}
           />
         </>
       )}
 
       {children}
-      <MapTour onTourActiveChange={setTourActive} />
+      {!archive && <MapTour onTourActiveChange={setTourActive} />}
     </div>
   )
 }

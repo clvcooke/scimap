@@ -1,4 +1,10 @@
-# React + TypeScript + Vite
+# SCIMaP
+
+For historical maps, open [Insights → Archived Maps](https://scienceimpacts.org/insights?tab=archived), choose a year and expand a map. The 2026 maps are available in the [branch preview](docs/2026-map-archive.md), not yet on the public site. On desktop you can expand several 2026 maps at once. On mobile, opening one closes the previous map.
+
+Select **View full archived map ↗** above a 2026 preview to open the same snapshot in a new tab. You can search by ZIP code and share the archived map without switching to live data.
+
+## React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 

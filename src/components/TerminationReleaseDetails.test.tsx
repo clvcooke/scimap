@@ -4,11 +4,12 @@ import { TerminationReleaseDetails } from './TerminationReleaseProvider'
 import { ReleaseContext } from '@/lib/termination-release-context'
 import type { TerminationRelease } from '@/lib/termination-release'
 
-function renderDetails(warnings: string[]) {
+function renderDetails(warnings: string[], archived = false) {
   const release = {
     manifestUrl: 'https://example.test/manifest.json',
     downloads: [],
     manifest: {
+      release_id: 'reviewed-119',
       reporting_week: '2026-10-23',
       as_of: '2026-10-26',
       sources: {
@@ -22,11 +23,15 @@ function renderDetails(warnings: string[]) {
   } as unknown as TerminationRelease
   return render(
     <ReleaseContext.Provider value={release}>
-      <TerminationReleaseDetails />
+      <TerminationReleaseDetails archived={archived} />
     </ReleaseContext.Provider>,
   )
 }
 describe('public release details', () => {
+  it('labels archived grants with the loaded manifest ID', () => {
+    renderDetails([], true)
+    expect(screen.getByText('Archived dataset: reviewed-119')).toBeInTheDocument()
+  })
   it('collapses multiple warnings into one public coverage line and labels event dates', () => {
     renderDetails([
       'counties 66010 (Guam) is in the table but on no map tile ($211,390.66 current economic loss)',

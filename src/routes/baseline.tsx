@@ -1,6 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 import SCIMap from '../components/Map'
 import FundingTable from '../components/FundingTable'
+import states from '@/data/table_states.json'
+import counties from '@/data/table_counties.json'
+import districts from '@/data/table_districts.json'
 import { validateMapSearch, useScrollToTop } from '@/lib/map-search-params'
 import { getPage } from '@/lib/content'
 import { MapHeader } from '@/components/MapHeader'
@@ -15,7 +18,11 @@ export const Route = createFileRoute('/baseline')({
 })
 
 const PAGE = getPage('map-baseline')
-const ABOUT: MapAboutContent = { heading: PAGE.attrs.heading, description: PAGE.attrs.description, dataSources: PAGE.attrs.data_sources }
+const ABOUT: MapAboutContent = {
+  heading: PAGE.attrs.heading,
+  description: PAGE.attrs.description,
+  dataSources: PAGE.attrs.data_sources,
+}
 
 function MapRoute() {
   const { lat, lng, zoom, showLocation } = Route.useSearch()
@@ -26,13 +33,19 @@ function MapRoute() {
       <div className="flex h-[calc(100dvh-57px)] flex-col md:h-[calc(100dvh-65px)]">
         <MapHeader page={PAGE} />
         <div key={`${lat}-${lng}-${zoom}`} className="relative w-full flex-1 min-h-0">
-          <SCIMap initialLat={lat} initialLng={lng} initialZoom={zoom} displayLocation={showLocation !== false} aboutContent={ABOUT} />
+          <SCIMap
+            initialLat={lat}
+            initialLng={lng}
+            initialZoom={zoom}
+            displayLocation={showLocation !== false}
+            aboutContent={ABOUT}
+          />
           <MapFocusOverlay />
         </div>
       </div>
       <MapZipSearch mapRoute="/baseline" />
       <MapAttribution />
-      <FundingTable />
+      <FundingTable rows={{ states, counties, districts }} />
     </>
   )
 }

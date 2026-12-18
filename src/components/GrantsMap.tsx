@@ -1,3 +1,4 @@
+import type { Legislature } from '@/lib/legislature'
 import { useTerminationRelease } from '@/lib/termination-release-context'
 import { useState, useMemo, useCallback } from 'react'
 import type { PickingInfo, Position } from '@deck.gl/core'
@@ -38,8 +39,8 @@ function buildRenderTooltip(agencyFilter: AgencyFilter) {
   const curEconProp = GRANTS_CURRENT_ECON_PROPERTIES[agencyFilter]
   const curJobProp = GRANTS_CURRENT_JOB_PROPERTIES[agencyFilter]
   const prefix = AGENCY_PREFIX[agencyFilter]
-  return (p: TileProps, geoLevel: LossGeoLevel) => {
-    const { locationLine, politicianHtml } = buildTooltipHeader(p, geoLevel)
+  return (p: TileProps, geoLevel: LossGeoLevel, members?: Legislature) => {
+    const { locationLine, politicianHtml } = buildTooltipHeader(p, geoLevel, members)
     const cumEcon = Number(p[cumEconProp] ?? 0)
     const curEcon = Number(p[curEconProp] ?? 0)
     const cumJobs = Number(p[cumJobProp] ?? 0)
@@ -58,7 +59,12 @@ function buildRenderTooltip(agencyFilter: AgencyFilter) {
 
 const getGrantPosition = (d: GrantTermination): Position => [d.lon, d.lat, 0]
 
-export default function GrantsMap({ initialLat, initialLng, initialZoom, aboutContent }: {
+export default function GrantsMap({
+  initialLat,
+  initialLng,
+  initialZoom,
+  aboutContent,
+}: {
   initialLat?: number | undefined
   initialLng?: number | undefined
   initialZoom?: number | undefined
@@ -71,18 +77,17 @@ export default function GrantsMap({ initialLat, initialLng, initialZoom, aboutCo
   const [showOverlay, setShowOverlay] = useState(false)
   const [showBubbles, setShowBubbles] = useState(true)
   const [agencyFilter, setAgencyFilter] = useState<AgencyFilter>(DEFAULT_AGENCY_FILTER)
-  const [geoLevel, setGeoLevel] = useState<LossGeoLevel>('counties')
 
   const colorProperty = GRANTS_COLOR_PROPERTIES[agencyFilter]
-  const colorScaleDomain = GRANTS_AGENCY_DOMAINS[agencyFilter][geoLevel]
   const renderTooltip = useMemo(() => buildRenderTooltip(agencyFilter), [agencyFilter])
 
   const filteredGrants = useMemo(() => {
-    const filtered = agencyFilter === 'both'
-      ? GRANT_LOSSES
-      : agencyFilter === 'nih'
-        ? GRANT_LOSSES.filter((g) => g.nih_loss > 0)
-        : GRANT_LOSSES.filter((g) => g.nsf_loss > 0)
+    const filtered =
+      agencyFilter === 'both'
+        ? GRANT_LOSSES
+        : agencyFilter === 'nih'
+          ? GRANT_LOSSES.filter((g) => g.nih_loss > 0)
+          : GRANT_LOSSES.filter((g) => g.nsf_loss > 0)
     return expandGrants(filtered, agencyFilter)
   }, [agencyFilter, GRANT_LOSSES])
 
@@ -118,7 +123,8 @@ export default function GrantsMap({ initialLat, initialLng, initialZoom, aboutCo
       geoLevels={geoLevels}
       defaultLevel="counties"
       colorProperty={colorProperty}
-      colorScaleDomain={colorScaleDomain}
+      agencyFilter={agencyFilter}
+      agencyDomains={GRANTS_AGENCY_DOMAINS[agencyFilter]}
       colorLUT={LUT_OR_RD}
       layerId={`grants-mvt-${release.manifest.release_id}`}
       mapType="grants"
@@ -131,7 +137,6 @@ export default function GrantsMap({ initialLat, initialLng, initialZoom, aboutCo
       controllerDisabled={showOverlay}
       colorScheme="orrd"
       aboutContent={aboutContent}
-      onGeoLevelChange={setGeoLevel as (level: string) => void}
       extraControls={
         <div className="flex flex-col gap-2">
           <AgencyFilterControl
@@ -143,7 +148,12 @@ export default function GrantsMap({ initialLat, initialLng, initialZoom, aboutCo
           />
           <div className="flex items-center gap-2">
             <Switch id="show-grants" checked={showBubbles} onCheckedChange={setShowBubbles} />
-            <label htmlFor="show-grants" className="text-xs font-medium text-gray-700 cursor-pointer">Show grants</label>
+            <label
+              htmlFor="show-grants"
+              className="text-xs font-medium text-gray-700 cursor-pointer"
+            >
+              Show grants
+            </label>
           </div>
         </div>
       }

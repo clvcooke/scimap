@@ -14,7 +14,7 @@ async function renderAt(url: string) {
   const { TerminationReleaseProvider } = await import('./TerminationReleaseProvider')
   render(
     <>
-      <TerminationPreviewBanner />
+      <TerminationPreviewBanner pathname={window.location.pathname} />
       <TerminationReleaseProvider>
         <p>Loaded</p>
       </TerminationReleaseProvider>

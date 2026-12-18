@@ -1,15 +1,20 @@
-import { type ReactNode, useEffect } from 'react'
+import { type ReactNode, useContext, useEffect } from 'react'
+import { MapArchiveContext } from '@/lib/map-archive'
 import { DrawerPreview as Drawer } from '@base-ui/react/drawer'
 import { Link } from '@tanstack/react-router'
 import { interpolateOrRd } from 'd3-scale-chromatic'
 import { X, FileText } from 'lucide-react'
 import { formatCurrency, formatNumber, formatPopulation } from '@/lib/constants'
+import { getHouseRep, getSenatorsList, formatPoliticianName } from '@/lib/legislature'
 import {
-  getHouseRep,
-  getSenatorsList,
-  formatPoliticianName,
-} from '@/lib/legislature'
-import { NO_DATA_MESSAGE, getCountyName, getLegislatorKeys, getStateAbbr, isNoData, type LossGeoLevel, type TileProps } from '@/lib/map-shared'
+  NO_DATA_MESSAGE,
+  getCountyName,
+  getLegislatorKeys,
+  getStateAbbr,
+  isNoData,
+  type LossGeoLevel,
+  type TileProps,
+} from '@/lib/map-shared'
 import type { FiscalYear } from '@/lib/report-card-data'
 import { stateName } from '@/lib/constants'
 import { Events, track, buildGeographyEventProps, type MapType } from '@/lib/analytics'
@@ -43,7 +48,6 @@ export interface BudgetDrawerConfig {
 
 // ── Helpers ─────────────────────────────────────────────────────────
 
-
 /** Extract scorecard search params from tile props for a given geo level. */
 function getScorecardParams(
   props: TileProps,
@@ -68,7 +72,12 @@ function locationLabel(props: TileProps, geoLevel: LossGeoLevel): string {
 
   if (geoLevel === 'districts' && props.GEOID) {
     const num = String(props.GEOID).slice(-2)
-    const distLabel = num === '00' ? 'At-Large' : num === '98' && stateRaw === 'DC' ? 'No District' : `District ${parseInt(num, 10)}`
+    const distLabel =
+      num === '00'
+        ? 'At-Large'
+        : num === '98' && stateRaw === 'DC'
+          ? 'No District'
+          : `District ${parseInt(num, 10)}`
     return `${stateRaw} ${distLabel}`
   }
   if (geoLevel === 'counties') {
@@ -79,11 +88,12 @@ function locationLabel(props: TileProps, geoLevel: LossGeoLevel): string {
 }
 
 function PoliticianInfo({ props, geoLevel }: { props: TileProps; geoLevel: LossGeoLevel }) {
+  const members = useContext(MapArchiveContext)?.members
   const lines: ReactNode[] = []
   const { stateCode, cdFp } = getLegislatorKeys(props)
 
   if (geoLevel === 'districts' && stateCode && cdFp) {
-    const rep = getHouseRep(`${stateCode}-${cdFp}`)
+    const rep = getHouseRep(`${stateCode}-${cdFp}`, members)
     if (rep) {
       lines.push(
         <div key="rep" className="text-sm text-gray-500">
@@ -94,7 +104,7 @@ function PoliticianInfo({ props, geoLevel }: { props: TileProps; geoLevel: LossG
   }
 
   if ((geoLevel === 'districts' || geoLevel === 'states') && stateCode) {
-    for (const s of getSenatorsList(stateCode)) {
+    for (const s of getSenatorsList(stateCode, members)) {
       lines.push(
         <div key={`sen-${s.name}`} className="text-sm text-gray-500">
           Sen: {formatPoliticianName(s.name, s.party)}
@@ -291,7 +301,12 @@ export default function BudgetDrawer({
           <Drawer.Popup className="fixed inset-y-0 right-0 w-full transition-transform duration-300 ease-out data-ending-style:translate-x-full data-starting-style:translate-x-full sm:w-105 sm:max-w-[calc(100vw-48px)]">
             <Drawer.Content className="flex h-full w-full flex-col overflow-hidden rounded-l-xl bg-white shadow-2xl">
               {props && (
-                <DrawerBody props={props} geoLevel={geoLevel} config={config} fiscalYear={fiscalYear} />
+                <DrawerBody
+                  props={props}
+                  geoLevel={geoLevel}
+                  config={config}
+                  fiscalYear={fiscalYear}
+                />
               )}
             </Drawer.Content>
           </Drawer.Popup>

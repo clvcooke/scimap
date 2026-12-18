@@ -1,4 +1,5 @@
 import { formatCurrency, formatNumber } from '@/lib/constants'
+import type { Legislature } from '@/lib/legislature'
 import { FY26_GEO_LEVELS, FY26_COLOR_PROPERTY } from '@/lib/fy26-map-config'
 import {
   LUT_MAGMA_INV,
@@ -18,7 +19,10 @@ const FY26_INSTITUTES = [
   { key: 'NIMH', name: 'National Institute of Mental Health' },
   { key: 'NIDDK', name: 'National Institute of Diabetes and Digestive and Kidney Diseases' },
   { key: 'NINDS', name: 'National Institute of Neurological Disorders and Stroke' },
-  { key: 'NICHD', name: 'Eunice Kennedy Shriver National Institute of Child Health and Human Development' },
+  {
+    key: 'NICHD',
+    name: 'Eunice Kennedy Shriver National Institute of Child Health and Human Development',
+  },
   { key: 'NIDA', name: 'National Institute on Drug Abuse' },
   { key: 'NIEHS', name: 'National Institute of Environmental Health Sciences' },
   { key: 'NEI', name: 'National Eye Institute' },
@@ -45,20 +49,18 @@ const drawerConfig: BudgetDrawerConfig = {
   sections: (p) => [
     {
       title: 'NIH Institute Breakdown',
-      rows: FY26_INSTITUTES
-        .map((inst) => ({
-          key: inst.key,
-          name: inst.name,
-          value: Number(p[`budg_${inst.key}_cuts_econ_loss`] ?? 0),
-          format: 'currency' as const,
-        }))
-        .filter((r) => r.value > 0),
+      rows: FY26_INSTITUTES.map((inst) => ({
+        key: inst.key,
+        name: inst.name,
+        value: Number(p[`budg_${inst.key}_cuts_econ_loss`] ?? 0),
+        format: 'currency' as const,
+      })).filter((r) => r.value > 0),
     },
   ],
 }
 
-const renderTooltip = (p: TileProps, geoLevel: LossGeoLevel) => {
-  const { locationLine, politicianHtml } = buildTooltipHeader(p, geoLevel)
+const renderTooltip = (p: TileProps, geoLevel: LossGeoLevel, members?: Legislature) => {
+  const { locationLine, politicianHtml } = buildTooltipHeader(p, geoLevel, members)
   const econLoss = (p.budg_NIH_cuts_econ_loss as number) ?? 0
   const jobLoss = (p.budg_NIH_cuts_job_loss as number) ?? 0
   const agingLoss = (p.budg_NIA_cuts_econ_loss as number) ?? 0
@@ -77,7 +79,12 @@ const renderTooltip = (p: TileProps, geoLevel: LossGeoLevel) => {
   )
 }
 
-export default function FY26Map({ initialLat, initialLng, initialZoom, aboutContent }: {
+export default function FY26Map({
+  initialLat,
+  initialLng,
+  initialZoom,
+  aboutContent,
+}: {
   initialLat?: number | undefined
   initialLng?: number | undefined
   initialZoom?: number | undefined

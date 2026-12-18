@@ -2,14 +2,16 @@ import { useState, useMemo } from 'react'
 import { ChevronUp, ChevronDown, Download } from 'lucide-react'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
-import { formatCurrency, formatNumber, formatPopulation, countyDisplayName } from '@/lib/constants'
-import type { GeoLevel } from '@/lib/constants'
+import {
+  formatCurrency,
+  formatNumber,
+  formatPopulation,
+  countyDisplayName,
+  GEO_LABELS,
+  type GeoLevel,
+} from '@/lib/constants'
 import { typedKeys } from '@/lib/utils'
 import { toCsv, downloadCsv } from '@/lib/csv'
-
-import statesData from '@/data/table_states.json'
-import countiesData from '@/data/table_counties.json'
-import districtsData from '@/data/table_districts.json'
 
 // --- Types ---
 
@@ -28,14 +30,7 @@ interface RegionRow {
 
 type SortKey = keyof Omit<RegionRow, 'id' | 'name'>
 
-const GEO_TABLE: Record<GeoLevel, { label: string; data: RegionRow[] }> = {
-  states: { label: 'State', data: statesData as RegionRow[] },
-  counties: { label: 'County', data: countiesData as RegionRow[] },
-  districts: { label: 'District', data: districtsData as RegionRow[] },
-}
-
 // --- Column config ---
-
 
 type GroupId = 'total' | 'nih' | 'nsf' | 'pop'
 
@@ -134,8 +129,7 @@ const COLUMN_GROUPS = (() => {
 /** Returns the border class if this column is the first in its group. */
 function firstInGroup(col: ColumnDef, idx: number): string {
   if (idx === 0) return GROUP_STYLES[col.group].border
-  if (SORT_COLUMNS[idx - 1].group !== col.group)
-    return GROUP_STYLES[col.group].border
+  if (SORT_COLUMNS[idx - 1].group !== col.group) return GROUP_STYLES[col.group].border
   return ''
 }
 
@@ -152,11 +146,7 @@ function csvHeaderFor(col: ColumnDef): string {
 }
 
 function buildCsv(rows: RegionRow[], regionLabel: string): string {
-  const header = [
-    'id',
-    regionLabel,
-    ...SORT_COLUMNS.map(csvHeaderFor),
-  ]
+  const header = ['id', regionLabel, ...SORT_COLUMNS.map(csvHeaderFor)]
   const dataRows = rows.map((row) => [
     row.id,
     row.name,
@@ -167,15 +157,15 @@ function buildCsv(rows: RegionRow[], regionLabel: string): string {
 
 // --- Component ---
 
-export default function FundingTable() {
+export default function FundingTable({ rows }: { rows: Record<GeoLevel, RegionRow[]> }) {
   const [geoLevel, setGeoLevel] = useState<GeoLevel>('counties')
   const [sortKey, setSortKey] = useState<SortKey>('total_econ_impact')
   const [sortAsc, setSortAsc] = useState(false)
 
-  const config = GEO_TABLE[geoLevel]
+  const data = rows[geoLevel]
 
   const sortedRows = useMemo(() => {
-    const sorted = [...config.data]
+    const sorted = [...data]
     sorted.sort((a, b) => {
       const left = a[sortKey]
       const right = b[sortKey]
@@ -185,7 +175,7 @@ export default function FundingTable() {
       return sortAsc ? diff : -diff
     })
     return sorted
-  }, [config.data, sortKey, sortAsc])
+  }, [data, sortKey, sortAsc])
 
   function handleSort(key: SortKey) {
     if (key === sortKey) {
@@ -197,32 +187,31 @@ export default function FundingTable() {
   }
 
   function handleExport() {
-    const csv = buildCsv(sortedRows, config.label)
+    const csv = buildCsv(sortedRows, GEO_LABELS[geoLevel])
     downloadCsv(csv, `funding_${geoLevel}.csv`)
   }
 
   return (
     <section className="w-full bg-white px-3 py-6 md:px-6 md:py-8">
       <div className="mx-auto max-w-7xl">
-        <h2 className="mb-4 text-xl font-bold text-gray-900">
-          Funding by Region
-        </h2>
+        <h2 className="mb-4 text-xl font-bold text-gray-900">Funding by Region</h2>
         <p className="mb-4 text-sm text-gray-600">
-          Territory populations for American Samoa, Guam, the Northern Mariana Islands, Puerto Rico, and the U.S. Virgin Islands are April 1, 2020 Census counts, not 2024 estimates.
+          Territory populations for American Samoa, Guam, the Northern Mariana Islands, Puerto Rico,
+          and the U.S. Virgin Islands are April 1, 2020 Census counts, not 2024 estimates.
         </p>
-        {config.data.some((row) => row.pop_2024 === null) && (
-          <p className="mb-4 text-sm text-gray-600">Population: Not available means the reference data has no population for that region; it does not mean zero residents.</p>
+        {data.some((row) => row.pop_2024 === null) && (
+          <p className="mb-4 text-sm text-gray-600">
+            Population: Not available means the reference data has no population for that region; it
+            does not mean zero residents.
+          </p>
         )}
 
         <div className="mb-4 flex items-center justify-between gap-2">
-          <Tabs
-            value={geoLevel}
-            onValueChange={(v: string) => setGeoLevel(v as GeoLevel)}
-          >
+          <Tabs value={geoLevel} onValueChange={(v: string) => setGeoLevel(v as GeoLevel)}>
             <TabsList>
-              {typedKeys(GEO_TABLE).map((key) => (
+              {typedKeys(GEO_LABELS).map((key) => (
                 <TabsTrigger key={key} value={key}>
-                  {GEO_TABLE[key].label}
+                  {GEO_LABELS[key]}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -239,10 +228,7 @@ export default function FundingTable() {
             <thead className="sticky top-0 z-10">
               {/* Row 1: group headers */}
               <tr className="bg-gray-50">
-                <th
-                  rowSpan={2}
-                  className="w-10 bg-gray-50 px-2 py-2 md:w-12 md:px-4"
-                />
+                <th rowSpan={2} className="w-10 bg-gray-50 px-2 py-2 md:w-12 md:px-4" />
                 <th rowSpan={2} className="bg-gray-50 px-2 py-2 md:px-4" />
                 {COLUMN_GROUPS.map((g) => {
                   const style = GROUP_STYLES[g.id]
@@ -276,32 +262,27 @@ export default function FundingTable() {
               </tr>
               {/* Row 2: sub-column headers */}
               <tr className="border-b border-gray-200">
-                {SORT_COLUMNS.filter((col) => col.group !== 'pop').map(
-                  (col, idx) => {
-                    const style = GROUP_STYLES[col.group]
-                    const border = firstInGroup(
-                      col,
-                      SORT_COLUMNS.indexOf(col),
-                    )
-                    return (
-                      <th
-                        key={col.key}
-                        className={`cursor-pointer select-none px-2 py-2 text-right text-xs font-semibold text-gray-600 hover:text-gray-900 md:px-4 ${style.headerBg} ${idx === 0 ? border : border} ${col.hideOnMobile ? 'hidden md:table-cell' : ''}`}
-                        onClick={() => handleSort(col.key)}
-                      >
-                        <span className="inline-flex items-center gap-1">
-                          {col.label}
-                          {sortKey === col.key &&
-                            (sortAsc ? (
-                              <ChevronUp className="size-3.5" />
-                            ) : (
-                              <ChevronDown className="size-3.5" />
-                            ))}
-                        </span>
-                      </th>
-                    )
-                  },
-                )}
+                {SORT_COLUMNS.filter((col) => col.group !== 'pop').map((col, idx) => {
+                  const style = GROUP_STYLES[col.group]
+                  const border = firstInGroup(col, SORT_COLUMNS.indexOf(col))
+                  return (
+                    <th
+                      key={col.key}
+                      className={`cursor-pointer select-none px-2 py-2 text-right text-xs font-semibold text-gray-600 hover:text-gray-900 md:px-4 ${style.headerBg} ${idx === 0 ? border : border} ${col.hideOnMobile ? 'hidden md:table-cell' : ''}`}
+                      onClick={() => handleSort(col.key)}
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        {col.label}
+                        {sortKey === col.key &&
+                          (sortAsc ? (
+                            <ChevronUp className="size-3.5" />
+                          ) : (
+                            <ChevronDown className="size-3.5" />
+                          ))}
+                      </span>
+                    </th>
+                  )
+                })}
               </tr>
             </thead>
             <tbody>
