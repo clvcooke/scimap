@@ -1,3 +1,4 @@
+import { useLocation } from '@tanstack/react-router'
 import { useState, useMemo } from 'react'
 import { formatCurrency, formatNumber } from '@/lib/constants'
 import { FY27_GEO_LEVELS, FY27_COLOR_PROPERTIES, FY27_AGENCY_DOMAINS } from '@/lib/fy27-map-config'
@@ -105,8 +106,10 @@ export default function FY27Map({ initialLat, initialLng, initialZoom, aboutCont
   initialZoom?: number | undefined
   aboutContent?: MapAboutContent
 }) {
-  const [agencyFilter, setAgencyFilter] = useState<AgencyFilter>(DEFAULT_AGENCY_FILTER)
-  const [geoLevel, setGeoLevel] = useState<LossGeoLevel>('districts')
+  const snapshot = useLocation({ select: (loc) => loc.state.mapReturn })
+  const restored = snapshot?.fiscalYear === 'fy27' ? snapshot : undefined
+  const [agencyFilter, setAgencyFilter] = useState<AgencyFilter>(restored?.agency ?? DEFAULT_AGENCY_FILTER)
+  const [geoLevel, setGeoLevel] = useState<LossGeoLevel>(restored?.level ?? 'districts')
 
   const colorProperty = FY27_COLOR_PROPERTIES[agencyFilter]
   const colorScaleDomain = FY27_AGENCY_DOMAINS[agencyFilter][geoLevel]
@@ -126,6 +129,7 @@ export default function FY27Map({ initialLat, initialLng, initialZoom, aboutCont
       renderTooltip={renderTooltip}
       drawerConfig={drawerConfig}
       fiscalYear="fy27"
+      agency={agencyFilter}
       initialLat={initialLat}
       initialLng={initialLng}
       initialZoom={initialZoom}

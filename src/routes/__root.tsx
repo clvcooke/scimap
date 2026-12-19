@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { createRootRoute, Link, Outlet, useLocation } from '@tanstack/react-router'
+import { createRootRoute, Link, Outlet, useLocation, useRouter } from '@tanstack/react-router'
 import { Events, track } from '@/lib/analytics'
 import { useEmbedLayout } from '@/hooks/use-embed-layout'
 import { TerminationPreviewBanner } from '@/components/TerminationPreviewBanner'
@@ -273,9 +273,10 @@ function Header() {
 
 function ScrollToTop() {
   const { pathname } = useLocation()
+  const { history } = useRouter()
   useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [pathname])
+    window.scrollTo(0, history.location.state.mapReturn?.scrollY ?? 0)
+  }, [pathname, history])
   return null
 }
 

@@ -7,8 +7,12 @@ import type { MjolnirGestureEvent } from 'mjolnir.js'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { typedKeys } from '@/lib/utils'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useLocation } from '@tanstack/react-router'
+import { BudgetViewContext, saveMapReturn } from '@/lib/scorecard-return'
 import { INITIAL_VIEW_STATE } from '@/lib/map-config'
 import {
+  DEFAULT_AGENCY_FILTER,
+  type AgencyFilter,
   createLogColorScale,
   createChoroplethLayer,
   createStateOutlineLayer,
@@ -105,6 +109,7 @@ interface ChoroplethMapProps<K extends string> {
   onGeoLevelChange?: (level: K) => void
   /** Fiscal year for the scorecard link in the drawer. */
   fiscalYear?: FiscalYear | undefined
+  agency?: AgencyFilter
   /** Content for the "About this map" info panel. */
   aboutContent?: MapAboutContent | undefined
   /** Analytics label identifying which map this is (e.g. 'fy27'). */
@@ -134,11 +139,16 @@ export default function ChoroplethMap<K extends string>({
   displayLocation = true,
   onGeoLevelChange,
   fiscalYear,
+  agency = DEFAULT_AGENCY_FILTER,
   aboutContent,
   mapType,
 }: ChoroplethMapProps<K>) {
-  const [geoLevel, setGeoLevel] = useState<K>(defaultLevel)
-  const [selectedProps, setSelectedProps] = useState<TileProps | null>(null)
+  const snapshot = useLocation({ select: (loc) => loc.state.mapReturn })
+  const restored = snapshot && snapshot.fiscalYear === fiscalYear ? snapshot : undefined
+  const [geoLevel, setGeoLevel] = useState<K>(() =>
+    typedKeys(geoLevels).find((level) => level === restored?.level) ?? defaultLevel,
+  )
+  const [selectedProps, setSelectedProps] = useState<TileProps | null>(restored?.selection ?? null)
   const [previewProps, setPreviewProps] = useState<TileProps | null>(null)
   const [mobileTooltipProps, setMobileTooltipProps] = useState<TileProps | null>(null)
   const [viewState, setViewState] = useState(() => ({
@@ -146,12 +156,16 @@ export default function ChoroplethMap<K extends string>({
     ...(initialLat != null && initialLng != null
       ? { latitude: initialLat, longitude: initialLng, zoom: initialZoom ?? 10 }
       : {}),
+    ...restored?.view,
   }))
+  const { longitude, latitude, zoom, bearing, pitch } = viewState
   const [userLocation, setUserLocation] = useState<[number, number] | null>(
-    displayLocation && initialLat != null && initialLng != null ? [initialLng, initialLat] : null,
+    restored ? restored.location : (
+      displayLocation && initialLat != null && initialLng != null ? [initialLng, initialLat] : null
+    ),
   )
   const isMobile = useIsMobile()
-  const [showAbout, setShowAbout] = useState(!isMobile)
+  const [showAbout, setShowAbout] = useState(!isMobile && !restored)
   const [tourActive, setTourActive] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const tooltipRef = useRef<HTMLDivElement>(null)
@@ -426,14 +440,19 @@ export default function ChoroplethMap<K extends string>({
               onClose={() => setPreviewProps(null)}
             />
           )}
-          <BudgetDrawer
-            props={selectedProps}
-            geoLevel={geoLevel as string as LossGeoLevel}
-            config={drawerConfig}
-            onClose={() => setSelectedProps(null)}
-            fiscalYear={fiscalYear}
-            mapType={mapType}
-          />
+          <BudgetViewContext value={{ view: { longitude, latitude, zoom, bearing, pitch }, agency, location: userLocation }}>
+            <BudgetDrawer
+              props={selectedProps}
+              geoLevel={geoLevel as string as LossGeoLevel}
+              config={drawerConfig}
+              onClose={() => {
+                if (restored) saveMapReturn()
+                setSelectedProps(null)
+              }}
+              fiscalYear={fiscalYear}
+              mapType={mapType}
+            />
+          </BudgetViewContext>
         </>
       )}
 

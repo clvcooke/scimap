@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { useLocation, createFileRoute, Link } from '@tanstack/react-router'
 import { BookOpen, ExternalLink, Newspaper, Archive, ChevronDown, PenLine } from 'lucide-react'
 import MapAttribution from '@/components/MapAttribution'
 import { InlineMarkdown } from '@/components/InlineMarkdown'
@@ -38,11 +38,13 @@ const PAGE = getPage('insights')
 function CollapsibleSection({
   title,
   children,
+  initiallyOpen = false,
 }: {
+  initiallyOpen?: boolean
   title: string
   children: React.ReactNode
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(initiallyOpen)
   return (
     <div className="rounded-lg border border-gray-200 bg-white shadow-sm">
       <button
@@ -64,6 +66,7 @@ function CollapsibleSection({
 function InsightsPage() {
   const a = PAGE.attrs
   const { tab } = Route.useSearch()
+  const returning = useLocation({ select: (loc) => loc.state.mapReturn?.fiscalYear === 'fy26' })
   const navigate = Route.useNavigate()
   const activeTab = tab ?? 'research'
 
@@ -297,7 +300,7 @@ function InsightsPage() {
                 <MapAttribution />
               </CollapsibleSection>
 
-              <CollapsibleSection title="Analysis of White House FY26 Budget Proposal">
+              <CollapsibleSection title="Analysis of White House FY26 Budget Proposal" initiallyOpen={returning}>
                 <div className="relative h-125 md:h-150">
                   <Suspense fallback={<div className="flex h-full items-center justify-center text-gray-400">Loading map…</div>}>
                     <FY26Map />
