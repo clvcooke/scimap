@@ -70,7 +70,9 @@ function ArchivedFY26({ returning }: { returning: boolean }) {
       <div className="relative h-125 md:h-150">
         <Suspense
           fallback={
-            <div className="flex h-full items-center justify-center text-gray-400">Loading map…</div>
+            <div className="flex h-full items-center justify-center text-gray-400">
+              Loading map…
+            </div>
           }
         >
           <FY26Map restoreView={restoreView} />

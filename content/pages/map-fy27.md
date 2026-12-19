@@ -9,7 +9,8 @@ description: This map shows the projected economic losses that would result from
   district or state and click **"View Full Scorecard"** for a detailed, shareable
   fact sheet. In the same tab, use **Back to map** or your browser’s Back button
   to restore the map position, zoom, selected area, geographic level and agency
-  filter.
+  filter. If you opened a shared scorecard link, **Back to map** shows that
+  district or state instead of the sender’s map view.
 data_sources:
   - '[NIH RePORTER](https://reporter.nih.gov)'
   - '[NSF Award Search](https://www.nsf.gov/awardsearch/)'
