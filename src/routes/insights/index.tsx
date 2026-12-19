@@ -59,15 +59,37 @@ function CollapsibleSection({
   )
 }
 
+function ArchivedFY26({ returning }: { returning: boolean }) {
+  const [restoreView, setRestoreView] = useState(returning)
+  return (
+    <CollapsibleSection
+      title="Analysis of White House FY26 Budget Proposal"
+      initiallyOpen={restoreView}
+      onToggle={() => setRestoreView(false)}
+    >
+      <div className="relative h-125 md:h-150">
+        <Suspense
+          fallback={
+            <div className="flex h-full items-center justify-center text-gray-400">Loading map…</div>
+          }
+        >
+          <FY26Map restoreView={restoreView} />
+        </Suspense>
+      </div>
+      <MapAttribution />
+    </CollapsibleSection>
+  )
+}
+
 /* ── Page ──────────────────────────────────────────────────────────── */
 
 function InsightsPage() {
   const a = PAGE.attrs
   const { tab } = Route.useSearch()
-  const returning = useLocation({ select: (loc) => loc.state.mapReturn?.fiscalYear === 'fy26' })
-  const [restoreView, setRestoreView] = useState(returning)
+  const entry = useLocation({ select: (loc) => loc.state })
   const navigate = Route.useNavigate()
   const activeTab = tab ?? 'research'
+  const returning = activeTab === 'archived' && entry.mapReturn?.fiscalYear === 'fy26'
 
   return (
     <div className="flex w-full flex-col bg-neutral-50">
@@ -75,8 +97,7 @@ function InsightsPage() {
       <Tabs
         value={activeTab}
         onValueChange={(v) => {
-          setRestoreView(false)
-          void navigate({ search: { tab: v as Tab }, replace: true })
+          if (v !== activeTab) void navigate({ search: { tab: v as Tab }, replace: !returning })
         }}
         className="w-full gap-0"
       >
@@ -296,24 +317,7 @@ function InsightsPage() {
                 <MapAttribution />
               </CollapsibleSection>
 
-              <CollapsibleSection
-                title="Analysis of White House FY26 Budget Proposal"
-                initiallyOpen={restoreView}
-                onToggle={() => setRestoreView(false)}
-              >
-                <div className="relative h-125 md:h-150">
-                  <Suspense
-                    fallback={
-                      <div className="flex h-full items-center justify-center text-gray-400">
-                        Loading map…
-                      </div>
-                    }
-                  >
-                    <FY26Map restoreView={restoreView} />
-                  </Suspense>
-                </div>
-                <MapAttribution />
-              </CollapsibleSection>
+              <ArchivedFY26 key={entry.__TSR_key} returning={returning} />
             </div>
           </div>
         </TabsContent>

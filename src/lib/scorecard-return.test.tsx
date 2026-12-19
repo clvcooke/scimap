@@ -10,7 +10,9 @@ import {
 import { Route as insights } from '@/routes/insights/index'
 import { Route as scorecard } from '@/routes/scorecard'
 import FY26Map from '@/components/FY26Map'
-import FY27Map from '@/components/FY27Map'
+import { Route as fy27 } from '@/routes/fy27'
+
+vi.mock('@/components/FY27BudgetTable', () => ({ default: () => null }))
 
 vi.mock('@/components/MapTour', () => ({ default: () => null }))
 vi.mock('@/lib/map-shared', async (original) => ({
@@ -49,7 +51,8 @@ const root = createRootRoute()
 const map = createRoute({
   getParentRoute: () => root,
   path: '/fy27',
-  component: () => <FY27Map />,
+  validateSearch: fy27.options.validateSearch!,
+  component: fy27.options.component!,
 })
 const routeTree = root.addChildren([
   map,
@@ -99,9 +102,14 @@ afterEach(() => {
 it.each(['button', 'browser'])('returns to the same map entry via %s Back', async (action) => {
   const scrollBy = vi.fn()
   vi.stubGlobal('scrollBy', scrollBy)
-  const history = start('/fy27?chromeless=true')
+  const scrollTo = vi.fn()
+  vi.stubGlobal('scrollTo', scrollTo)
+  const path = '/fy27?chromeless=true&lat=39&lng=-77'
+  const history = start(path)
   try {
     const camera = await screen.findByTestId('camera')
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
+    scrollTo.mockClear()
     const canvas = camera.closest<HTMLElement>('[data-tour="map-canvas"]')!
     vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -80, 800, 500))
     fireEvent.click(screen.getByText('NSF'))
@@ -114,7 +122,7 @@ it.each(['button', 'browser'])('returns to the same map entry via %s Back', asyn
     if (action === 'button') fireEvent.click(back)
     else window.history.back()
     await screen.findByText('View Full Scorecard')
-    expect(history.location.href).toBe('/fy27?chromeless=true')
+    expect(history.location.href).toBe(path)
     expect(history.location.state.__TSR_key).toBe(key)
     expect(history.location.state.mapReturn).toMatchObject({
       view,
@@ -124,6 +132,7 @@ it.each(['button', 'browser'])('returns to the same map entry via %s Back', asyn
     })
     expect(history.location.state.mapReturn).not.toHaveProperty('location')
     await waitFor(() => expect(scrollBy).toHaveBeenCalledWith(0, 80))
+    expect(scrollTo).not.toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
     await waitFor(() => expect(screen.queryByText('View Full Scorecard')).toBeNull())
     window.history.forward()
@@ -163,6 +172,31 @@ it('restores FY26 on history return but not manual archive expansion', async () 
     await screen.findByText('Back to map')
     window.history.back()
     await screen.findByText('View Full Scorecard')
+    expect(JSON.parse(screen.getByTestId('camera').textContent!)).toMatchObject(view)
+  } finally {
+    history.destroy()
+  }
+})
+
+it('keeps the restored archive behind a new tab and replaces ordinary tab changes', async () => {
+  vi.stubGlobal('scrollBy', vi.fn())
+  const history = start('/insights?tab=archived')
+  try {
+    fireEvent.click(await screen.findByText('Analysis of White House FY26 Budget Proposal'))
+    fireEvent.click(await screen.findByTestId('camera'))
+    fireEvent.click(await screen.findByText('View Full Scorecard'))
+    fireEvent.click(await screen.findByText('Back to map'))
+    await screen.findByText('View Full Scorecard')
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByText('View Full Scorecard')).toBeNull())
+    fireEvent.click(screen.getByRole('tab', { name: 'Research' }))
+    await waitFor(() => expect(history.location.href).toBe('/insights?tab=research'))
+    expect(history.canGoBack()).toBe(true)
+    fireEvent.click(screen.getByRole('tab', { name: 'Blog' }))
+    await waitFor(() => expect(history.location.href).toBe('/insights?tab=blog'))
+    window.history.back()
+    await screen.findByText('View Full Scorecard')
+    expect(history.location.href).toBe('/insights?tab=archived')
     expect(JSON.parse(screen.getByTestId('camera').textContent!)).toMatchObject(view)
   } finally {
     history.destroy()

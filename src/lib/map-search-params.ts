@@ -22,7 +22,7 @@ export function validateMapSearch(search: Record<string, unknown>): MapSearchPar
  */
 export function useScrollToTop(lat?: number, lng?: number) {
   useEffect(() => {
-    if (lat != null && lng != null) {
+    if (lat != null && lng != null && !window.history.state?.mapReturn) {
       window.scrollTo({ top: 0, behavior: 'instant' })
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
