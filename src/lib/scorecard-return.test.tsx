@@ -1,6 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { createBrowserHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
+import {
+  createBrowserHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router'
 import { Route as insights } from '@/routes/insights/index'
 import { Route as scorecard } from '@/routes/scorecard'
 import FY27Map from '@/components/FY27Map'
@@ -12,7 +18,11 @@ vi.mock('@/lib/map-shared', async (original) => ({
 }))
 vi.mock('react-map-gl/maplibre', () => ({ Map: () => null }))
 vi.mock('@deck.gl/react', () => ({
-  default: ({ viewState, onViewStateChange, onClick }: {
+  default: ({
+    viewState,
+    onViewStateChange,
+    onClick,
+  }: {
     viewState: typeof view
     onViewStateChange: (event: { viewState: typeof view }) => void
     onClick: (info: { object: { properties: typeof selection } }) => void
@@ -58,8 +68,19 @@ const routeTree = root.addChildren([
 ])
 
 function start(path: string, state: { fromBudgetMap?: boolean } | null = null) {
-  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
-  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }))
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe = vi.fn()
+      unobserve = vi.fn()
+      disconnect = vi.fn()
+    },
+  )
   window.history.replaceState(state, '', path)
   const history = createBrowserHistory()
   const router = createRouter({ routeTree, history })
@@ -94,7 +115,12 @@ it.each(['button', 'browser'])('returns to the same map entry via %s Back', asyn
     await screen.findByText('View Full Scorecard')
     expect(history.location.href).toBe('/fy27?chromeless=true')
     expect(history.location.state.__TSR_key).toBe(key)
-    expect(history.location.state.mapReturn).toMatchObject({ view, selection, level: 'districts', agency: 'nsf' })
+    expect(history.location.state.mapReturn).toMatchObject({
+      view,
+      selection,
+      level: 'districts',
+      agency: 'nsf',
+    })
     expect(history.location.state.mapReturn).not.toHaveProperty('location')
     await waitFor(() => expect(scrollBy).toHaveBeenCalledWith(0, 80))
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
@@ -142,15 +168,20 @@ it('restores FY26 on history return but not manual archive expansion', async () 
   }
 })
 
-it.each([false, true])('hides navigation in screenshots with fromBudgetMap=%s', async (fromBudgetMap) => {
-  const history = start('/scorecard?stateCode=MD&districtId=08&chromeless=true', { fromBudgetMap })
-  try {
-    await screen.findByText('District scorecard')
-    expect(screen.queryByText('Back to map')).toBeNull()
-  } finally {
-    history.destroy()
-  }
-})
+it.each([false, true])(
+  'hides navigation in screenshots with fromBudgetMap=%s',
+  async (fromBudgetMap) => {
+    const history = start('/scorecard?stateCode=MD&districtId=08&chromeless=true', {
+      fromBudgetMap,
+    })
+    try {
+      await screen.findByText('District scorecard')
+      expect(screen.queryByText('Back to map')).toBeNull()
+    } finally {
+      history.destroy()
+    }
+  },
+)
 
 it('replaces a shared scorecard with its budget map instead of leaving the site', async () => {
   const history = start('/scorecard?stateCode=MD&districtId=08&fiscalYear=fy27')
