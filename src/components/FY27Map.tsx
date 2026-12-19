@@ -153,12 +153,14 @@ export default function FY27Map({
   initialZoom?: number | undefined
   aboutContent?: MapAboutContent
 }) {
-  const snapshot = useLocation({ select: (loc) => loc.state.mapReturn })
+  const { mapReturn: snapshot, scorecardFocus } = useLocation({ select: (loc) => loc.state })
   const restored = snapshot?.fiscalYear === 'fy27' ? snapshot : undefined
   const [agencyFilter, setAgencyFilter] = useState<AgencyFilter>(
     restored?.agency ?? DEFAULT_AGENCY_FILTER,
   )
-  const [geoLevel, setGeoLevel] = useState<LossGeoLevel>(restored?.level ?? 'districts')
+  const [geoLevel, setGeoLevel] = useState<LossGeoLevel>(
+    restored?.level ?? (scorecardFocus?.fiscalYear === 'fy27' ? scorecardFocus.level : 'districts'),
+  )
 
   const colorProperty = FY27_COLOR_PROPERTIES[agencyFilter]
   const colorScaleDomain = FY27_AGENCY_DOMAINS[agencyFilter][geoLevel]
@@ -168,7 +170,7 @@ export default function FY27Map({
   return (
     <ChoroplethMap
       geoLevels={FY27_GEO_LEVELS}
-      defaultLevel="districts"
+      defaultLevel={geoLevel}
       colorProperty={colorProperty}
       colorScaleDomain={colorScaleDomain}
       colorLUT={LUT_MAGMA_INV}

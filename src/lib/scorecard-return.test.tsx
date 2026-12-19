@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-router'
 import { Route as insights } from '@/routes/insights/index'
 import { Route as scorecard } from '@/routes/scorecard'
+import FY26Map from '@/components/FY26Map'
 import FY27Map from '@/components/FY27Map'
 
 vi.mock('@/components/MapTour', () => ({ default: () => null }))
@@ -41,7 +42,6 @@ vi.mock('@deck.gl/react', () => ({
 
 vi.mock('@/components/ReportCard', () => ({ default: () => <div>District scorecard</div> }))
 vi.mock('@/components/StateReportCard', () => ({ default: () => null }))
-vi.mock('@/lib/report-card-data', () => ({ getReportCardData: () => ({}) }))
 
 const view = { latitude: 39.04, longitude: -77.05, zoom: 9.25, bearing: 0, pitch: 0 }
 const selection = { state: 'MD', GEOID: '2408' }
@@ -53,6 +53,7 @@ const map = createRoute({
 })
 const routeTree = root.addChildren([
   map,
+  createRoute({ getParentRoute: () => root, path: '/fy26', component: () => <FY26Map /> }),
   createRoute({
     getParentRoute: () => root,
     path: '/insights',
@@ -108,7 +109,7 @@ it.each(['button', 'browser'])('returns to the same map entry via %s Back', asyn
     const link = await screen.findByText('View Full Scorecard')
     const key = history.location.state.__TSR_key
     fireEvent.click(link)
-    const back = await screen.findByText('Back to map')
+    const back = await screen.findByText('Back to map', {}, { timeout: 3000 })
     expect(history.location.href).toBe('/scorecard?stateCode=MD&districtId=08&fiscalYear=fy27')
     if (action === 'button') fireEvent.click(back)
     else window.history.back()
@@ -183,8 +184,36 @@ it.each([false, true])(
   },
 )
 
-it('replaces a shared scorecard with its budget map instead of leaving the site', async () => {
-  const history = start('/scorecard?stateCode=MD&districtId=08&fiscalYear=fy27')
+it.each([
+  ['fy27', '&districtId=08', 'Districts', -77.145, 39.115, 8],
+  ['fy26', '&districtId=08', 'Districts', -77.145, 39.115, 8],
+  ['fy27', '', 'States', -77.268, 38.812, 5],
+] as const)(
+  'fits a shared %s Maryland %s card to its map',
+  async (year, district, level, lng, lat, minZoom) => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 358, 700),
+    )
+    const history = start(`/scorecard?stateCode=MD${district}&fiscalYear=${year}`)
+    try {
+      fireEvent.click(await screen.findByText('Back to map'))
+      const camera = await screen.findByTestId('camera')
+      const position = JSON.parse(camera.textContent!) as typeof view
+      expect(position.longitude).toBeCloseTo(lng, 2)
+      expect(position.latitude).toBeCloseTo(lat, 2)
+      expect(position.zoom).toBeGreaterThan(minZoom)
+      expect(position.zoom).toBeLessThan(minZoom + 1)
+      expect(screen.getByText(level).getAttribute('aria-selected')).toBe('true')
+      expect(history.location.href).toBe(`/${year}`)
+      expect(history.canGoBack()).toBe(false)
+    } finally {
+      history.destroy()
+    }
+  },
+)
+
+it('keeps the budget map fallback for an unknown district', async () => {
+  const history = start('/scorecard?stateCode=MD&districtId=99&fiscalYear=fy27')
   try {
     fireEvent.click(await screen.findByText('Back to map'))
     await waitFor(() => expect(history.location.href).toBe('/fy27'))

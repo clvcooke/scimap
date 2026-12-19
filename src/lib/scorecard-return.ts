@@ -1,5 +1,5 @@
 import { createContext, type RefObject } from 'react'
-import type { FiscalYear } from './report-card-data'
+import type { FiscalYear, ReportCardDistrict } from './report-card-data'
 import type { AgencyFilter, LossGeoLevel, TileProps } from './map-shared'
 import type { INITIAL_VIEW_STATE } from './map-config'
 
@@ -19,6 +19,11 @@ declare module '@tanstack/react-router' {
   interface HistoryState {
     mapReturn?: MapReturn
     fromBudgetMap?: boolean
+    scorecardFocus?: {
+      fiscalYear: FiscalYear
+      level: 'districts' | 'states'
+      bounds: ReportCardDistrict['district_bounds']
+    }
   }
 }
 

@@ -1,7 +1,15 @@
-import { useState, useRef, useMemo, useCallback, useEffect, type ReactNode } from 'react'
+import {
+  useState,
+  useRef,
+  useMemo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  type ReactNode,
+} from 'react'
 import { Map } from 'react-map-gl/maplibre'
 import DeckGL from '@deck.gl/react'
-import type { Layer, PickingInfo } from '@deck.gl/core'
+import { WebMercatorViewport, type Layer, type PickingInfo } from '@deck.gl/core'
 import { ScatterplotLayer } from '@deck.gl/layers'
 import type { MjolnirGestureEvent } from 'mjolnir.js'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -144,9 +152,14 @@ export default function ChoroplethMap<K extends string>({
   aboutContent,
   mapType,
 }: ChoroplethMapProps<K>) {
-  const snapshot = useLocation({ select: (loc) => loc.state.mapReturn })
+  const { mapReturn: snapshot, scorecardFocus } = useLocation({ select: (loc) => loc.state })
   const restored =
     restoreView && snapshot && snapshot.fiscalYear === fiscalYear ? snapshot : undefined
+  const [bounds] = useState(() =>
+    !restored && scorecardFocus && scorecardFocus.fiscalYear === fiscalYear
+      ? scorecardFocus.bounds
+      : undefined,
+  )
   const [geoLevel, setGeoLevel] = useState<K>(
     () => typedKeys(geoLevels).find((level) => level === restored?.level) ?? defaultLevel,
   )
@@ -165,11 +178,26 @@ export default function ChoroplethMap<K extends string>({
     displayLocation && initialLat != null && initialLng != null ? [initialLng, initialLat] : null,
   )
   const isMobile = useIsMobile()
-  const [showAbout, setShowAbout] = useState(!isMobile && !restored)
+  const [showAbout, setShowAbout] = useState(!isMobile && !restored && !bounds)
   const [tourActive, setTourActive] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const tooltipRef = useRef<HTMLDivElement>(null)
   const aboutPanelRef = useRef<HTMLDivElement>(null)
+  // Shared cards have no previous camera. Fit their extent to the actual map, not the window.
+  useLayoutEffect(() => {
+    if (!bounds || !containerRef.current) return
+    const { width, height } = containerRef.current.getBoundingClientRect()
+    if (!width || !height) return
+    const { longitude, latitude, zoom } = new WebMercatorViewport({ width, height }).fitBounds(
+      [
+        [bounds.min_lng, bounds.min_lat],
+        [bounds.max_lng, bounds.max_lat],
+      ],
+      { padding: Math.min(48, width / 8, height / 8), maxZoom: INITIAL_VIEW_STATE.maxZoom },
+    )
+    setViewState((prev) => ({ ...prev, longitude, latitude, zoom }))
+  }, [bounds])
+
   const mapTop = restored?.mapTop
   useEffect(() => {
     if (mapTop != null && containerRef.current) {

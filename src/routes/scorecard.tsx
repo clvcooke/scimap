@@ -36,7 +36,7 @@ export const Route = createFileRoute('/scorecard')({
 })
 
 function ScorecardRoute() {
-  const { fiscalYear = 'fy26', chromeless } = Route.useSearch()
+  const { stateCode, districtId, fiscalYear = 'fy26', chromeless } = Route.useSearch()
   const mapRoute = fiscalYear === 'fy27' ? '/fy27' : '/fy26'
   const router = useRouter()
   const fromMap = useLocation({ select: (loc) => loc.state.fromBudgetMap })
@@ -50,8 +50,26 @@ function ScorecardRoute() {
         <Button
           variant="outline"
           onClick={() => {
-            if (fromMap && router.history.canGoBack()) router.history.back()
-            else void router.navigate({ to: mapRoute, replace: true })
+            if (fromMap && router.history.canGoBack()) return router.history.back()
+
+            const bounds =
+              stateCode &&
+              (districtId
+                ? getReportCardData(stateCode, districtId, fiscalYear)?.district_bounds
+                : getStateReportCardData(stateCode, fiscalYear)?.state_bounds)
+            void router.navigate({
+              to: mapRoute,
+              replace: true,
+              state: bounds
+                ? {
+                    scorecardFocus: {
+                      fiscalYear,
+                      level: districtId ? 'districts' : 'states',
+                      bounds,
+                    },
+                  }
+                : {},
+            })
           }}
         >
           <ArrowLeft /> Back to map
