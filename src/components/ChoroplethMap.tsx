@@ -8,7 +8,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { typedKeys } from '@/lib/utils'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useLocation } from '@tanstack/react-router'
-import { BudgetViewContext, saveMapReturn } from '@/lib/scorecard-return'
+import { BudgetViewContext } from '@/lib/scorecard-return'
 import { INITIAL_VIEW_STATE } from '@/lib/map-config'
 import {
   DEFAULT_AGENCY_FILTER,
@@ -160,9 +160,7 @@ export default function ChoroplethMap<K extends string>({
   }))
   const { longitude, latitude, zoom, bearing, pitch } = viewState
   const [userLocation, setUserLocation] = useState<[number, number] | null>(
-    restored ? restored.location : (
-      displayLocation && initialLat != null && initialLng != null ? [initialLng, initialLat] : null
-    ),
+    displayLocation && initialLat != null && initialLng != null ? [initialLng, initialLat] : null,
   )
   const isMobile = useIsMobile()
   const [showAbout, setShowAbout] = useState(!isMobile && !restored)
@@ -170,6 +168,12 @@ export default function ChoroplethMap<K extends string>({
   const containerRef = useRef<HTMLDivElement>(null)
   const tooltipRef = useRef<HTMLDivElement>(null)
   const aboutPanelRef = useRef<HTMLDivElement>(null)
+  const mapTop = restored?.mapTop
+  useEffect(() => {
+    if (mapTop != null && containerRef.current) {
+      window.scrollBy(0, containerRef.current.getBoundingClientRect().top - mapTop)
+    }
+  }, [mapTop])
 
   // Close about panel when clicking outside (but not while the tour is running —
   // intro.js overlay clicks would otherwise dismiss it).
@@ -440,15 +444,12 @@ export default function ChoroplethMap<K extends string>({
               onClose={() => setPreviewProps(null)}
             />
           )}
-          <BudgetViewContext value={{ view: { longitude, latitude, zoom, bearing, pitch }, agency, location: userLocation }}>
+          <BudgetViewContext value={{ view: { longitude, latitude, zoom, bearing, pitch }, agency, containerRef }}>
             <BudgetDrawer
               props={selectedProps}
               geoLevel={geoLevel as string as LossGeoLevel}
               config={drawerConfig}
-              onClose={() => {
-                if (restored) saveMapReturn()
-                setSelectedProps(null)
-              }}
+              onClose={() => setSelectedProps(null)}
               fiscalYear={fiscalYear}
               mapType={mapType}
             />

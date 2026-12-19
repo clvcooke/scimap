@@ -46,7 +46,7 @@ function ScorecardRoute() {
   const fromMap = useLocation({ select: (loc) => loc.state.fromBudgetMap })
 
   // The image generator captures direct chromeless visits at a fixed viewport.
-  if (chromeless && !fromMap) return <ScorecardContent mapRoute={mapRoute} />
+  if (chromeless) return <ScorecardContent mapRoute={mapRoute} />
 
   return (
     <>

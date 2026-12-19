@@ -1,4 +1,4 @@
-import { createContext } from 'react'
+import { createContext, type RefObject } from 'react'
 import type { FiscalYear } from './report-card-data'
 import type { AgencyFilter, LossGeoLevel, TileProps } from './map-shared'
 import type { INITIAL_VIEW_STATE } from './map-config'
@@ -6,14 +6,13 @@ import type { INITIAL_VIEW_STATE } from './map-config'
 interface BudgetView {
   view: Pick<typeof INITIAL_VIEW_STATE, 'latitude' | 'longitude' | 'zoom' | 'bearing' | 'pitch'>
   agency: AgencyFilter
-  location: [number, number] | null
 }
 
 interface MapReturn extends BudgetView {
   fiscalYear: FiscalYear
   level: LossGeoLevel
   selection: TileProps
-  scrollY: number
+  mapTop: number
 }
 
 declare module '@tanstack/react-router' {
@@ -23,12 +22,9 @@ declare module '@tanstack/react-router' {
   }
 }
 
-export const BudgetViewContext = createContext<BudgetView | null>(null)
+export const BudgetViewContext = createContext<(BudgetView & { containerRef: RefObject<HTMLDivElement | null> }) | null>(null)
 
 // Update only this history entry, before the scorecard link pushes its own.
-export function saveMapReturn(snapshot?: MapReturn) {
-  const state = { ...window.history.state }
-  if (snapshot) state.mapReturn = snapshot
-  else delete state.mapReturn
-  window.history.replaceState(state, '')
+export function saveMapReturn(mapReturn: MapReturn) {
+  window.history.replaceState({ ...window.history.state, mapReturn }, '')
 }

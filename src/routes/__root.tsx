@@ -275,7 +275,7 @@ function ScrollToTop() {
   const { pathname } = useLocation()
   const { history } = useRouter()
   useEffect(() => {
-    window.scrollTo(0, history.location.state.mapReturn?.scrollY ?? 0)
+    if (!history.location.state.mapReturn) window.scrollTo(0, 0)
   }, [pathname, history])
   return null
 }

@@ -135,8 +135,15 @@ function ScorecardLink({
         state={{ fromBudgetMap: !!budgetView }}
         className="flex items-center gap-2 rounded-lg bg-brand-blue/10 px-3 py-2 text-sm font-medium text-brand-blue transition-colors hover:bg-brand-blue/20"
         onClick={(event) => {
-          if (budgetView && fiscalYear && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-            saveMapReturn({ ...budgetView, fiscalYear, level: geoLevel, selection: props, scrollY: window.scrollY })
+          if (budgetView?.containerRef.current && fiscalYear && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+            saveMapReturn({
+              view: budgetView.view,
+              agency: budgetView.agency,
+              fiscalYear,
+              level: geoLevel,
+              selection: props,
+              mapTop: budgetView.containerRef.current.getBoundingClientRect().top,
+            })
           }
           track(Events.BUDGET_DRAWER_SCORECARD_CLICKED, {
             state_code: sc.stateCode,

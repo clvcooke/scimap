@@ -2,8 +2,31 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createBrowserHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { Route as scorecard } from '@/routes/scorecard'
-import BudgetDrawer from '@/components/BudgetDrawer'
-import { BudgetViewContext, saveMapReturn } from './scorecard-return'
+import FY27Map from '@/components/FY27Map'
+
+vi.mock('@/components/MapTour', () => ({ default: () => null }))
+vi.mock('@/lib/map-shared', async (original) => ({
+  ...(await original<typeof import('@/lib/map-shared')>()),
+  useLabelsStyle: () => null,
+}))
+vi.mock('react-map-gl/maplibre', () => ({ Map: () => null }))
+vi.mock('@deck.gl/react', () => ({
+  default: ({ viewState, onViewStateChange, onClick }: {
+    viewState: typeof view
+    onViewStateChange: (event: { viewState: typeof view }) => void
+    onClick: (info: { object: { properties: typeof selection } }) => void
+  }) => (
+    <button
+      data-testid="camera"
+      onClick={() => {
+        onViewStateChange({ viewState: view })
+        onClick({ object: { properties: selection } })
+      }}
+    >
+      {JSON.stringify(viewState)}
+    </button>
+  ),
+}))
 
 vi.mock('@/components/ReportCard', () => ({ default: () => <div>District scorecard</div> }))
 vi.mock('@/components/StateReportCard', () => ({ default: () => null }))
@@ -15,17 +38,7 @@ const root = createRootRoute()
 const map = createRoute({
   getParentRoute: () => root,
   path: '/fy27',
-  component: () => (
-    <BudgetViewContext value={{ view, agency: 'nsf', location: null }}>
-      <BudgetDrawer
-        props={selection}
-        geoLevel="districts"
-        fiscalYear="fy27"
-        config={{ stats: () => [], sections: () => [] }}
-        onClose={() => saveMapReturn()}
-      />
-    </BudgetViewContext>
-  ),
+  component: () => <FY27Map />,
 })
 const routeTree = root.addChildren([
   map,
@@ -37,8 +50,10 @@ const routeTree = root.addChildren([
   }),
 ])
 
-function start(path: string) {
-  window.history.replaceState(null, '', path)
+function start(path: string, state: { fromBudgetMap?: boolean } | null = null) {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  window.history.replaceState(state, '', path)
   const history = createBrowserHistory()
   const router = createRouter({ routeTree, history })
   render(<RouterProvider router={router} />)
@@ -47,12 +62,21 @@ function start(path: string) {
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   window.history.replaceState(null, '', '/')
 })
 
 it.each(['button', 'browser'])('returns to the same map entry via %s Back', async (action) => {
+  const scrollBy = vi.fn()
+  vi.stubGlobal('scrollBy', scrollBy)
   const history = start('/fy27?chromeless=true')
   try {
+    const camera = await screen.findByTestId('camera')
+    const canvas = camera.closest<HTMLElement>('[data-tour="map-canvas"]')!
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -80, 800, 500))
+    fireEvent.click(screen.getByText('NSF'))
+    fireEvent.click(camera)
     const link = await screen.findByText('View Full Scorecard')
     const key = history.location.state.__TSR_key
     fireEvent.click(link)
@@ -64,15 +88,25 @@ it.each(['button', 'browser'])('returns to the same map entry via %s Back', asyn
     expect(history.location.href).toBe('/fy27?chromeless=true')
     expect(history.location.state.__TSR_key).toBe(key)
     expect(history.location.state.mapReturn).toMatchObject({ view, selection, level: 'districts', agency: 'nsf' })
-    saveMapReturn()
-    expect(history.location.state.mapReturn).toBeUndefined()
+    expect(history.location.state.mapReturn).not.toHaveProperty('location')
+    await waitFor(() => expect(scrollBy).toHaveBeenCalledWith(0, 80))
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByText('View Full Scorecard')).toBeNull())
+    window.history.forward()
+    const again = await screen.findByText('Back to map')
+    if (action === 'button') fireEvent.click(again)
+    else window.history.back()
+    await screen.findByText('View Full Scorecard')
+    expect(JSON.parse(screen.getByTestId('camera').textContent!)).toMatchObject(view)
+    expect(screen.getByText('NSF Economic Loss')).toBeTruthy()
+    expect(screen.getByText('Districts').getAttribute('aria-selected')).toBe('true')
   } finally {
     history.destroy()
   }
 })
 
-it('keeps navigation out of generated scorecard screenshots', async () => {
-  const history = start('/scorecard?stateCode=MD&districtId=08&chromeless=true')
+it.each([false, true])('hides navigation in screenshots with fromBudgetMap=%s', async (fromBudgetMap) => {
+  const history = start('/scorecard?stateCode=MD&districtId=08&chromeless=true', { fromBudgetMap })
   try {
     await screen.findByText('District scorecard')
     expect(screen.queryByText('Back to map')).toBeNull()
