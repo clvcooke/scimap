@@ -110,6 +110,7 @@ interface ChoroplethMapProps<K extends string> {
   /** Fiscal year for the scorecard link in the drawer. */
   fiscalYear?: FiscalYear | undefined
   agency?: AgencyFilter
+  restoreView?: boolean
   /** Content for the "About this map" info panel. */
   aboutContent?: MapAboutContent | undefined
   /** Analytics label identifying which map this is (e.g. 'fy27'). */
@@ -140,11 +141,12 @@ export default function ChoroplethMap<K extends string>({
   onGeoLevelChange,
   fiscalYear,
   agency = DEFAULT_AGENCY_FILTER,
+  restoreView = true,
   aboutContent,
   mapType,
 }: ChoroplethMapProps<K>) {
   const snapshot = useLocation({ select: (loc) => loc.state.mapReturn })
-  const restored = snapshot && snapshot.fiscalYear === fiscalYear ? snapshot : undefined
+  const restored = restoreView && snapshot && snapshot.fiscalYear === fiscalYear ? snapshot : undefined
   const [geoLevel, setGeoLevel] = useState<K>(() =>
     typedKeys(geoLevels).find((level) => level === restored?.level) ?? defaultLevel,
   )

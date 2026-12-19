@@ -39,8 +39,10 @@ function CollapsibleSection({
   title,
   children,
   initiallyOpen = false,
+  onToggle,
 }: {
   initiallyOpen?: boolean
+  onToggle?: () => void
   title: string
   children: React.ReactNode
 }) {
@@ -48,7 +50,10 @@ function CollapsibleSection({
   return (
     <div className="rounded-lg border border-gray-200 bg-white shadow-sm">
       <button
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          setOpen(!open)
+          onToggle?.()
+        }}
         className="flex w-full cursor-pointer items-center justify-between px-5 py-4 text-left text-lg font-semibold text-gray-900 hover:bg-gray-50"
       >
         {title}
@@ -67,6 +72,7 @@ function InsightsPage() {
   const a = PAGE.attrs
   const { tab } = Route.useSearch()
   const returning = useLocation({ select: (loc) => loc.state.mapReturn?.fiscalYear === 'fy26' })
+  const [restoreView, setRestoreView] = useState(returning)
   const navigate = Route.useNavigate()
   const activeTab = tab ?? 'research'
 
@@ -76,6 +82,7 @@ function InsightsPage() {
       <Tabs
         value={activeTab}
         onValueChange={(v) => {
+          setRestoreView(false)
           void navigate({ search: { tab: v as Tab }, replace: true })
         }}
         className="w-full gap-0"
@@ -300,10 +307,14 @@ function InsightsPage() {
                 <MapAttribution />
               </CollapsibleSection>
 
-              <CollapsibleSection title="Analysis of White House FY26 Budget Proposal" initiallyOpen={returning}>
+              <CollapsibleSection
+                title="Analysis of White House FY26 Budget Proposal"
+                initiallyOpen={restoreView}
+                onToggle={() => setRestoreView(false)}
+              >
                 <div className="relative h-125 md:h-150">
                   <Suspense fallback={<div className="flex h-full items-center justify-center text-gray-400">Loading map…</div>}>
-                    <FY26Map />
+                    <FY26Map restoreView={restoreView} />
                   </Suspense>
                 </div>
                 <MapAttribution />

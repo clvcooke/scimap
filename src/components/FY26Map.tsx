@@ -77,7 +77,8 @@ const renderTooltip = (p: TileProps, geoLevel: LossGeoLevel) => {
   )
 }
 
-export default function FY26Map({ initialLat, initialLng, initialZoom, aboutContent }: {
+export default function FY26Map({ initialLat, initialLng, initialZoom, aboutContent, restoreView = true }: {
+  restoreView?: boolean
   initialLat?: number | undefined
   initialLng?: number | undefined
   initialZoom?: number | undefined
@@ -95,6 +96,7 @@ export default function FY26Map({ initialLat, initialLng, initialZoom, aboutCont
       renderTooltip={renderTooltip}
       drawerConfig={drawerConfig}
       fiscalYear="fy26"
+      restoreView={restoreView}
       initialLat={initialLat}
       initialLng={initialLng}
       initialZoom={initialZoom}

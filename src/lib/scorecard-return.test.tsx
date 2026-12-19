@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createBrowserHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
+import { Route as insights } from '@/routes/insights/index'
 import { Route as scorecard } from '@/routes/scorecard'
 import FY27Map from '@/components/FY27Map'
 
@@ -42,6 +43,12 @@ const map = createRoute({
 })
 const routeTree = root.addChildren([
   map,
+  createRoute({
+    getParentRoute: () => root,
+    path: '/insights',
+    validateSearch: insights.options.validateSearch!,
+    component: insights.options.component!,
+  }),
   createRoute({
     getParentRoute: () => root,
     path: '/scorecard',
@@ -100,6 +107,36 @@ it.each(['button', 'browser'])('returns to the same map entry via %s Back', asyn
     expect(JSON.parse(screen.getByTestId('camera').textContent!)).toMatchObject(view)
     expect(screen.getByText('NSF Economic Loss')).toBeTruthy()
     expect(screen.getByText('Districts').getAttribute('aria-selected')).toBe('true')
+  } finally {
+    history.destroy()
+  }
+})
+
+it('restores FY26 on history return but not manual archive expansion', async () => {
+  const scrollBy = vi.fn()
+  vi.stubGlobal('scrollBy', scrollBy)
+  const history = start('/insights?tab=archived')
+  try {
+    const title = 'Analysis of White House FY26 Budget Proposal'
+    fireEvent.click(await screen.findByText(title))
+    fireEvent.click(await screen.findByTestId('camera'))
+    fireEvent.click(await screen.findByText('View Full Scorecard'))
+    fireEvent.click(await screen.findByText('Back to map'))
+    await screen.findByText('View Full Scorecard')
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByText('View Full Scorecard')).toBeNull())
+    scrollBy.mockClear()
+    fireEvent.click(screen.getByText(title))
+    expect(screen.queryByTestId('camera')).toBeNull()
+    fireEvent.click(screen.getByText(title))
+    await screen.findByTestId('camera')
+    expect(screen.queryByText('View Full Scorecard')).toBeNull()
+    expect(scrollBy).not.toHaveBeenCalled()
+    window.history.forward()
+    await screen.findByText('Back to map')
+    window.history.back()
+    await screen.findByText('View Full Scorecard')
+    expect(JSON.parse(screen.getByTestId('camera').textContent!)).toMatchObject(view)
   } finally {
     history.destroy()
   }
