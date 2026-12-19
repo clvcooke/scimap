@@ -3,11 +3,7 @@ import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import ReportCard from '@/components/ReportCard'
 import StateReportCard from '@/components/StateReportCard'
-import {
-  getReportCardData,
-  getStateReportCardData,
-  type FiscalYear,
-} from '@/lib/report-card-data'
+import { getReportCardData, getStateReportCardData, type FiscalYear } from '@/lib/report-card-data'
 
 const VALID_FY = new Set<FiscalYear>(['fy26', 'fy27'])
 

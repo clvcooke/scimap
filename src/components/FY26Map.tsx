@@ -18,7 +18,10 @@ const FY26_INSTITUTES = [
   { key: 'NIMH', name: 'National Institute of Mental Health' },
   { key: 'NIDDK', name: 'National Institute of Diabetes and Digestive and Kidney Diseases' },
   { key: 'NINDS', name: 'National Institute of Neurological Disorders and Stroke' },
-  { key: 'NICHD', name: 'Eunice Kennedy Shriver National Institute of Child Health and Human Development' },
+  {
+    key: 'NICHD',
+    name: 'Eunice Kennedy Shriver National Institute of Child Health and Human Development',
+  },
   { key: 'NIDA', name: 'National Institute on Drug Abuse' },
   { key: 'NIEHS', name: 'National Institute of Environmental Health Sciences' },
   { key: 'NEI', name: 'National Eye Institute' },
@@ -45,14 +48,12 @@ const drawerConfig: BudgetDrawerConfig = {
   sections: (p) => [
     {
       title: 'NIH Institute Breakdown',
-      rows: FY26_INSTITUTES
-        .map((inst) => ({
-          key: inst.key,
-          name: inst.name,
-          value: Number(p[`budg_${inst.key}_cuts_econ_loss`] ?? 0),
-          format: 'currency' as const,
-        }))
-        .filter((r) => r.value > 0),
+      rows: FY26_INSTITUTES.map((inst) => ({
+        key: inst.key,
+        name: inst.name,
+        value: Number(p[`budg_${inst.key}_cuts_econ_loss`] ?? 0),
+        format: 'currency' as const,
+      })).filter((r) => r.value > 0),
     },
   ],
 }
@@ -77,7 +78,13 @@ const renderTooltip = (p: TileProps, geoLevel: LossGeoLevel) => {
   )
 }
 
-export default function FY26Map({ initialLat, initialLng, initialZoom, aboutContent, restoreView = true }: {
+export default function FY26Map({
+  initialLat,
+  initialLng,
+  initialZoom,
+  aboutContent,
+  restoreView = true,
+}: {
   restoreView?: boolean
   initialLat?: number | undefined
   initialLng?: number | undefined

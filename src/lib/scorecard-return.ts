@@ -22,7 +22,9 @@ declare module '@tanstack/react-router' {
   }
 }
 
-export const BudgetViewContext = createContext<(BudgetView & { containerRef: RefObject<HTMLDivElement | null> }) | null>(null)
+export const BudgetViewContext = createContext<
+  (BudgetView & { containerRef: RefObject<HTMLDivElement | null> }) | null
+>(null)
 
 // Update only this history entry, before the scorecard link pushes its own.
 export function saveMapReturn(mapReturn: MapReturn) {

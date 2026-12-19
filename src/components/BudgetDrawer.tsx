@@ -5,12 +5,16 @@ import { Link } from '@tanstack/react-router'
 import { interpolateOrRd } from 'd3-scale-chromatic'
 import { X, FileText } from 'lucide-react'
 import { formatCurrency, formatNumber, formatPopulation } from '@/lib/constants'
+import { getHouseRep, getSenatorsList, formatPoliticianName } from '@/lib/legislature'
 import {
-  getHouseRep,
-  getSenatorsList,
-  formatPoliticianName,
-} from '@/lib/legislature'
-import { NO_DATA_MESSAGE, getCountyName, getLegislatorKeys, getStateAbbr, isNoData, type LossGeoLevel, type TileProps } from '@/lib/map-shared'
+  NO_DATA_MESSAGE,
+  getCountyName,
+  getLegislatorKeys,
+  getStateAbbr,
+  isNoData,
+  type LossGeoLevel,
+  type TileProps,
+} from '@/lib/map-shared'
 import type { FiscalYear } from '@/lib/report-card-data'
 import { stateName } from '@/lib/constants'
 import { Events, track, buildGeographyEventProps, type MapType } from '@/lib/analytics'
@@ -44,7 +48,6 @@ export interface BudgetDrawerConfig {
 
 // ── Helpers ─────────────────────────────────────────────────────────
 
-
 /** Extract scorecard search params from tile props for a given geo level. */
 function getScorecardParams(
   props: TileProps,
@@ -69,7 +72,12 @@ function locationLabel(props: TileProps, geoLevel: LossGeoLevel): string {
 
   if (geoLevel === 'districts' && props.GEOID) {
     const num = String(props.GEOID).slice(-2)
-    const distLabel = num === '00' ? 'At-Large' : num === '98' && stateRaw === 'DC' ? 'No District' : `District ${parseInt(num, 10)}`
+    const distLabel =
+      num === '00'
+        ? 'At-Large'
+        : num === '98' && stateRaw === 'DC'
+          ? 'No District'
+          : `District ${parseInt(num, 10)}`
     return `${stateRaw} ${distLabel}`
   }
   if (geoLevel === 'counties') {
@@ -135,7 +143,14 @@ function ScorecardLink({
         state={{ fromBudgetMap: !!budgetView }}
         className="flex items-center gap-2 rounded-lg bg-brand-blue/10 px-3 py-2 text-sm font-medium text-brand-blue transition-colors hover:bg-brand-blue/20"
         onClick={(event) => {
-          if (budgetView?.containerRef.current && fiscalYear && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+          if (
+            budgetView?.containerRef.current &&
+            fiscalYear &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.shiftKey &&
+            !event.altKey
+          ) {
             saveMapReturn({
               view: budgetView.view,
               agency: budgetView.agency,
@@ -302,7 +317,12 @@ export default function BudgetDrawer({
           <Drawer.Popup className="fixed inset-y-0 right-0 w-full transition-transform duration-300 ease-out data-ending-style:translate-x-full data-starting-style:translate-x-full sm:w-105 sm:max-w-[calc(100vw-48px)]">
             <Drawer.Content className="flex h-full w-full flex-col overflow-hidden rounded-l-xl bg-white shadow-2xl">
               {props && (
-                <DrawerBody props={props} geoLevel={geoLevel} config={config} fiscalYear={fiscalYear} />
+                <DrawerBody
+                  props={props}
+                  geoLevel={geoLevel}
+                  config={config}
+                  fiscalYear={fiscalYear}
+                />
               )}
             </Drawer.Content>
           </Drawer.Popup>
