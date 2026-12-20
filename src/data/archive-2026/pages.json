@@ -1,0 +1,55 @@
+{
+  "baseline": {
+    "title": "Baseline Funding Map",
+    "blurb": "Explore the geographic distribution of federal research funding across the United States before recent cuts. This map provides essential context for understanding the scale and reach of science funding in every community.",
+    "heading": "About This Map",
+    "description": "Federal investment in science generates **new economic activity** in communities nationwide. This map shows the **baseline positive impact** of federal research funding between 2020-2024 (before recent funding cuts), demonstrating how science funding benefits communities.",
+    "data_sources": [
+      "[NIH RePORTER](https://reporter.nih.gov)",
+      "[NSF Awards Database](https://www.nsf.gov/awardsearch/)",
+      "[USASpending.gov](https://www.usaspending.gov)"
+    ]
+  },
+  "grants": {
+    "title": "Grant Terminations Map",
+    "blurb": "Track the economic fallout of cancelled and frozen NIH grants across the country. See how terminated grants are impacting research institutions and local economies in your area.",
+    "heading": "About This Map",
+    "description": "Many active NIH and NSF grants have been **terminated or frozen**, leading to cancelled projects and wasted taxpayer funds. This map displays the **economic losses** that result from these grant terminations and more details about grants by institution. **Cumulative impacts** are from all grants that have been terminated or frozen since 2025. **Current impacts** are from grants that are currently disrupted and have not been restored. Loss estimates are for the current funding period of each grant—actual multi-year impacts are even higher.",
+    "data_sources": [
+      "[Grant Witness](https://grant-witness.us)",
+      "[NIH RePORTER](https://reporter.nih.gov)",
+      "[NSF Awards Database](https://www.nsf.gov/awardsearch/)"
+    ]
+  },
+  "fy27": {
+    "title": "FY27 Budget Impact Map",
+    "blurb": "See the projected economic impact of the White House's proposed FY2027 federal budget cuts to NIH and NSF funding. Explore how proposed cuts would affect research funding in every congressional district and state.",
+    "heading": "About This Map",
+    "description": "This map shows the projected economic losses that would result from the **White House's FY2027 proposed budget cuts** to NIH and NSF.",
+    "data_sources": [
+      "[NIH RePORTER](https://reporter.nih.gov)",
+      "[NSF Award Search](https://www.nsf.gov/awardsearch/)",
+      "[Congressional Budget Office](https://www.cbo.gov)"
+    ]
+  },
+  "fy26": {
+    "title": "FY26 Budget Impact Map",
+    "blurb": "See the projected economic impact of the White House FY2026 NIH budget proposal, including losses to cancer, aging, and infectious disease research across every congressional district and state.",
+    "heading": "About This Map",
+    "description": "This map shows the projected economic impact of the White House FY2026 NIH budget proposal, including losses to cancer, aging, and infectious disease research across every congressional district and state.",
+    "data_sources": [
+      "[Office of Management and Budget (OMB)](https://www.whitehouse.gov/omb/)",
+      "[NIH RePORTER](https://reporter.nih.gov)",
+      "[NSF Award Database](https://www.nsf.gov/awardsearch/)"
+    ]
+  },
+  "idc": {
+    "title": "Research Infrastructure Funding Cuts",
+    "blurb": "See how proposed cuts to NIH funding for research infrastructure (indirect costs, IDC) will lead to economic losses nationwide.",
+    "heading": "About This Map",
+    "description": "The federal government has proposed **capping indirect cost (IDC) rates** for research grants, which would reduce funding to universities and research institutions that rely on these rates to cover facilities, administration, and other research infrastructure costs. This map shows the projected **annual economic losses** from these proposed changes. This map only shows projected losses for NIH; a similar policy has been proposed for NSF, but data on indirect costs per grant are not available. ",
+    "data_sources": [
+      "[NIH RePORTER](https://reporter.nih.gov)"
+    ]
+  }
+}

@@ -1,11 +1,7 @@
 import { formatCurrency, formatNumber } from '@/lib/constants'
+import type { Legislature } from '@/lib/legislature'
 import { IDC_GEO_LEVELS, IDC_COLOR_PROPERTY } from '@/lib/idc-map-config'
-import {
-  LUT_OR_RD,
-  buildTooltipHeader,
-  type LossGeoLevel,
-  type TileProps,
-} from '@/lib/map-shared'
+import { LUT_OR_RD, buildTooltipHeader, type LossGeoLevel, type TileProps } from '@/lib/map-shared'
 import type { BudgetDrawerConfig } from './BudgetDrawer'
 import ChoroplethMap, { type MapAboutContent } from './ChoroplethMap'
 
@@ -33,9 +29,7 @@ const drawerConfig: BudgetDrawerConfig = {
     if (idcJobs > 0) {
       sections.push({
         title: 'Jobs at Risk',
-        rows: [
-          { key: 'Annual', name: 'Job Loss', value: idcJobs, format: 'number' as const },
-        ],
+        rows: [{ key: 'Annual', name: 'Job Loss', value: idcJobs, format: 'number' as const }],
       })
     }
 
@@ -43,8 +37,8 @@ const drawerConfig: BudgetDrawerConfig = {
   },
 }
 
-const renderTooltip = (p: TileProps, geoLevel: LossGeoLevel) => {
-  const { locationLine, politicianHtml } = buildTooltipHeader(p, geoLevel)
+const renderTooltip = (p: TileProps, geoLevel: LossGeoLevel, members?: Legislature) => {
+  const { locationLine, politicianHtml } = buildTooltipHeader(p, geoLevel, members)
   const econLoss = (p.IDC_econ_loss as number) ?? 0
   const jobLoss = (p.IDC_job_loss as number) ?? 0
   const idcLoss = (p.IDC_loss as number) ?? 0
@@ -59,7 +53,12 @@ const renderTooltip = (p: TileProps, geoLevel: LossGeoLevel) => {
   )
 }
 
-export default function IDCMap({ initialLat, initialLng, initialZoom, aboutContent }: {
+export default function IDCMap({
+  initialLat,
+  initialLng,
+  initialZoom,
+  aboutContent,
+}: {
   initialLat?: number | undefined
   initialLng?: number | undefined
   initialZoom?: number | undefined

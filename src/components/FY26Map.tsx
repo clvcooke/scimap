@@ -1,4 +1,5 @@
 import { formatCurrency, formatNumber } from '@/lib/constants'
+import type { Legislature } from '@/lib/legislature'
 import { FY26_GEO_LEVELS, FY26_COLOR_PROPERTY } from '@/lib/fy26-map-config'
 import {
   LUT_MAGMA_INV,
@@ -58,8 +59,8 @@ const drawerConfig: BudgetDrawerConfig = {
   ],
 }
 
-const renderTooltip = (p: TileProps, geoLevel: LossGeoLevel) => {
-  const { locationLine, politicianHtml } = buildTooltipHeader(p, geoLevel)
+const renderTooltip = (p: TileProps, geoLevel: LossGeoLevel, members?: Legislature) => {
+  const { locationLine, politicianHtml } = buildTooltipHeader(p, geoLevel, members)
   const econLoss = (p.budg_NIH_cuts_econ_loss as number) ?? 0
   const jobLoss = (p.budg_NIH_cuts_job_loss as number) ?? 0
   const agingLoss = (p.budg_NIA_cuts_econ_loss as number) ?? 0

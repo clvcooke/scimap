@@ -1,6 +1,7 @@
 import { useLocation } from '@tanstack/react-router'
 import { useState, useMemo } from 'react'
 import { formatCurrency, formatNumber } from '@/lib/constants'
+import type { Legislature } from '@/lib/legislature'
 import { FY27_GEO_LEVELS, FY27_COLOR_PROPERTIES, FY27_AGENCY_DOMAINS } from '@/lib/fy27-map-config'
 import {
   LUT_MAGMA_INV,
@@ -98,8 +99,8 @@ function buildDrawerConfig(agencyFilter: AgencyFilter): BudgetDrawerConfig {
 }
 
 function buildRenderTooltip(agencyFilter: AgencyFilter) {
-  return (p: TileProps, geoLevel: LossGeoLevel) => {
-    const { locationLine, politicianHtml } = buildTooltipHeader(p, geoLevel)
+  return (p: TileProps, geoLevel: LossGeoLevel, members?: Legislature) => {
+    const { locationLine, politicianHtml } = buildTooltipHeader(p, geoLevel, members)
 
     if (agencyFilter === 'nih') {
       const nihEcon = Number(p.econ_budg_NIH_cuts ?? 0)
@@ -158,12 +159,10 @@ export default function FY27Map({
   const [agencyFilter, setAgencyFilter] = useState<AgencyFilter>(
     restored?.agency ?? DEFAULT_AGENCY_FILTER,
   )
-  const [geoLevel, setGeoLevel] = useState<LossGeoLevel>(
-    restored?.level ?? (scorecardFocus?.fiscalYear === 'fy27' ? scorecardFocus.level : 'districts'),
-  )
+  const geoLevel =
+    restored?.level ?? (scorecardFocus?.fiscalYear === 'fy27' ? scorecardFocus.level : 'districts')
 
   const colorProperty = FY27_COLOR_PROPERTIES[agencyFilter]
-  const colorScaleDomain = FY27_AGENCY_DOMAINS[agencyFilter][geoLevel]
   const drawerConfig = useMemo(() => buildDrawerConfig(agencyFilter), [agencyFilter])
   const renderTooltip = useMemo(() => buildRenderTooltip(agencyFilter), [agencyFilter])
 
@@ -172,7 +171,8 @@ export default function FY27Map({
       geoLevels={FY27_GEO_LEVELS}
       defaultLevel={geoLevel}
       colorProperty={colorProperty}
-      colorScaleDomain={colorScaleDomain}
+      agencyFilter={agencyFilter}
+      agencyDomains={FY27_AGENCY_DOMAINS[agencyFilter]}
       colorLUT={LUT_MAGMA_INV}
       layerId="fy27-mvt"
       useMagma
@@ -180,12 +180,10 @@ export default function FY27Map({
       renderTooltip={renderTooltip}
       drawerConfig={drawerConfig}
       fiscalYear="fy27"
-      agency={agencyFilter}
       initialLat={initialLat}
       initialLng={initialLng}
       initialZoom={initialZoom}
       aboutContent={aboutContent}
-      onGeoLevelChange={setGeoLevel as (level: string) => void}
       extraControls={
         <AgencyFilterControl
           value={agencyFilter}

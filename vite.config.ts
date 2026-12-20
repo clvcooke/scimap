@@ -7,6 +7,11 @@ import tailwindcss from '@tailwindcss/vite'
 
 // https://vite.dev/config/
 export default defineConfig({
+  define: {
+    'import.meta.env.PAGES_BRANCH': JSON.stringify(
+      process.env.CF_PAGES === '1' ? (process.env.CF_PAGES_BRANCH ?? '') : '',
+    ),
+  },
   plugins: [
     tailwindcss(),
     TanStackRouterVite({ target: 'react', autoCodeSplitting: true }),

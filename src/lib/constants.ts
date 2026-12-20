@@ -1,5 +1,11 @@
 export type GeoLevel = 'states' | 'counties' | 'districts' // | 'cities'
 
+export const GEO_LABELS: Record<GeoLevel, string> = {
+  states: 'State',
+  counties: 'County',
+  districts: 'District',
+}
+
 export type Metric = 'econ_impact' | 'raw_funding' | 'jobs'
 
 export const METRICS: { key: Metric; label: string }[] = [
