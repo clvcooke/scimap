@@ -1,14 +1,26 @@
-import { useState, useRef, useMemo, useCallback, useEffect, type ReactNode } from 'react'
+import {
+  useState,
+  useRef,
+  useMemo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  type ReactNode,
+} from 'react'
 import { Map } from 'react-map-gl/maplibre'
 import DeckGL from '@deck.gl/react'
-import type { Layer, PickingInfo } from '@deck.gl/core'
+import { WebMercatorViewport, type Layer, type PickingInfo } from '@deck.gl/core'
 import { ScatterplotLayer } from '@deck.gl/layers'
 import type { MjolnirGestureEvent } from 'mjolnir.js'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { typedKeys } from '@/lib/utils'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useLocation } from '@tanstack/react-router'
+import { BudgetViewContext } from '@/lib/scorecard-return'
 import { INITIAL_VIEW_STATE } from '@/lib/map-config'
 import {
+  DEFAULT_AGENCY_FILTER,
+  type AgencyFilter,
   createLogColorScale,
   createChoroplethLayer,
   createStateOutlineLayer,
@@ -58,8 +70,7 @@ function trackGeographyClick(
     last_state_name: props.state_name != null ? String(props.state_name) : undefined,
     last_map_type: mapType,
     last_geo_level: geoLevel,
-    last_district_viewed:
-      geoLevel === 'districts' && cdFp ? `${stateCode}-${cdFp}` : undefined,
+    last_district_viewed: geoLevel === 'districts' && cdFp ? `${stateCode}-${cdFp}` : undefined,
   })
 }
 
@@ -105,6 +116,8 @@ interface ChoroplethMapProps<K extends string> {
   onGeoLevelChange?: (level: K) => void
   /** Fiscal year for the scorecard link in the drawer. */
   fiscalYear?: FiscalYear | undefined
+  agency?: AgencyFilter
+  restoreView?: boolean
   /** Content for the "About this map" info panel. */
   aboutContent?: MapAboutContent | undefined
   /** Analytics label identifying which map this is (e.g. 'fy27'). */
@@ -134,11 +147,23 @@ export default function ChoroplethMap<K extends string>({
   displayLocation = true,
   onGeoLevelChange,
   fiscalYear,
+  agency = DEFAULT_AGENCY_FILTER,
+  restoreView = true,
   aboutContent,
   mapType,
 }: ChoroplethMapProps<K>) {
-  const [geoLevel, setGeoLevel] = useState<K>(defaultLevel)
-  const [selectedProps, setSelectedProps] = useState<TileProps | null>(null)
+  const { mapReturn: snapshot, scorecardFocus } = useLocation({ select: (loc) => loc.state })
+  const restored =
+    restoreView && snapshot && snapshot.fiscalYear === fiscalYear ? snapshot : undefined
+  const [bounds] = useState(() =>
+    !restored && scorecardFocus && scorecardFocus.fiscalYear === fiscalYear
+      ? scorecardFocus.bounds
+      : undefined,
+  )
+  const [geoLevel, setGeoLevel] = useState<K>(
+    () => typedKeys(geoLevels).find((level) => level === restored?.level) ?? defaultLevel,
+  )
+  const [selectedProps, setSelectedProps] = useState<TileProps | null>(restored?.selection ?? null)
   const [previewProps, setPreviewProps] = useState<TileProps | null>(null)
   const [mobileTooltipProps, setMobileTooltipProps] = useState<TileProps | null>(null)
   const [viewState, setViewState] = useState(() => ({
@@ -146,16 +171,39 @@ export default function ChoroplethMap<K extends string>({
     ...(initialLat != null && initialLng != null
       ? { latitude: initialLat, longitude: initialLng, zoom: initialZoom ?? 10 }
       : {}),
+    ...restored?.view,
   }))
+  const { longitude, latitude, zoom, bearing, pitch } = viewState
   const [userLocation, setUserLocation] = useState<[number, number] | null>(
     displayLocation && initialLat != null && initialLng != null ? [initialLng, initialLat] : null,
   )
   const isMobile = useIsMobile()
-  const [showAbout, setShowAbout] = useState(!isMobile)
+  const [showAbout, setShowAbout] = useState(!isMobile && !restored && !bounds)
   const [tourActive, setTourActive] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const tooltipRef = useRef<HTMLDivElement>(null)
   const aboutPanelRef = useRef<HTMLDivElement>(null)
+  // Shared cards have no previous camera. Fit their extent to the actual map, not the window.
+  useLayoutEffect(() => {
+    if (!bounds || !containerRef.current) return
+    const { width, height } = containerRef.current.getBoundingClientRect()
+    if (!width || !height) return
+    const { longitude, latitude, zoom } = new WebMercatorViewport({ width, height }).fitBounds(
+      [
+        [bounds.min_lng, bounds.min_lat],
+        [bounds.max_lng, bounds.max_lat],
+      ],
+      { padding: Math.min(48, width / 8, height / 8), maxZoom: INITIAL_VIEW_STATE.maxZoom },
+    )
+    setViewState((prev) => ({ ...prev, longitude, latitude, zoom }))
+  }, [bounds])
+
+  const mapTop = restored?.mapTop
+  useEffect(() => {
+    if (mapTop != null && containerRef.current) {
+      window.scrollBy(0, containerRef.current.getBoundingClientRect().top - mapTop)
+    }
+  }, [mapTop])
 
   // Close about panel when clicking outside (but not while the tour is running —
   // intro.js overlay clicks would otherwise dismiss it).
@@ -177,7 +225,15 @@ export default function ChoroplethMap<K extends string>({
   const dataLayers = useMemo(() => {
     if (layersFn) return layersFn(config)
     if (colorProperty && colorLUT) {
-      return [createChoroplethLayer(config, colorScale, colorProperty, colorLUT, layerId ?? 'choropleth-mvt')]
+      return [
+        createChoroplethLayer(
+          config,
+          colorScale,
+          colorProperty,
+          colorLUT,
+          layerId ?? 'choropleth-mvt',
+        ),
+      ]
     }
     return []
   }, [config, colorScale, colorProperty, colorLUT, layerId, layersFn])
@@ -206,7 +262,6 @@ export default function ChoroplethMap<K extends string>({
     setUserLocation([lng, lat])
   }, [])
 
-
   const onHover = useCallback(
     (info: { x: number; y: number; object?: { properties?: TileProps } }) => {
       if (isMobile) return
@@ -219,7 +274,9 @@ export default function ChoroplethMap<K extends string>({
       }
 
       const props = info.object.properties
-      el.innerHTML = isNoData(props) ? renderNoDataTooltip(props, geoLevel) : renderTooltip(props, geoLevel)
+      el.innerHTML = isNoData(props)
+        ? renderNoDataTooltip(props, geoLevel)
+        : renderTooltip(props, geoLevel)
       el.style.display = 'block'
       positionTooltip(el, info.x, info.y, containerRef.current ?? undefined)
     },
@@ -269,10 +326,17 @@ export default function ChoroplethMap<K extends string>({
   )
 
   return (
-    <div ref={containerRef} data-tour="map-canvas" className="absolute inset-x-4 inset-y-2 overflow-hidden rounded-xl shadow-lg md:inset-x-16 md:inset-y-8">
+    <div
+      ref={containerRef}
+      data-tour="map-canvas"
+      className="absolute inset-x-4 inset-y-2 overflow-hidden rounded-xl shadow-lg md:inset-x-16 md:inset-y-8"
+    >
       {/* Top bar: region selector (left) + info/share (right) */}
       <div className="pointer-events-none absolute left-2 right-2 top-2 z-10 flex items-start justify-between md:left-4 md:right-4 md:top-4">
-        <div data-tour="map-toggles" className="pointer-events-auto flex flex-col gap-2 md:rounded-lg md:bg-white/90 md:p-3 md:shadow-md md:backdrop-blur-sm">
+        <div
+          data-tour="map-toggles"
+          className="pointer-events-auto flex flex-col gap-2 md:rounded-lg md:bg-white/90 md:p-3 md:shadow-md md:backdrop-blur-sm"
+        >
           <Tabs
             value={geoLevel}
             onValueChange={(v: string) => {
@@ -316,8 +380,13 @@ export default function ChoroplethMap<K extends string>({
               {showAbout && !tourActive && (
                 <div className="absolute right-0 top-full mt-2 w-72 rounded-lg bg-white/95 p-4 shadow-lg backdrop-blur-sm md:w-96 md:p-5">
                   <div className="mb-2 flex items-start justify-between md:mb-3">
-                    <h4 className="text-sm font-semibold text-gray-900 md:text-base">{aboutContent.heading ?? 'About This Map'}</h4>
-                    <button onClick={() => setShowAbout(false)} className="ml-2 rounded p-0.5 text-gray-400 hover:text-gray-600">
+                    <h4 className="text-sm font-semibold text-gray-900 md:text-base">
+                      {aboutContent.heading ?? 'About This Map'}
+                    </h4>
+                    <button
+                      onClick={() => setShowAbout(false)}
+                      className="ml-2 rounded p-0.5 text-gray-400 hover:text-gray-600"
+                    >
                       <X className="h-4 w-4" />
                     </button>
                   </div>
@@ -326,10 +395,14 @@ export default function ChoroplethMap<K extends string>({
                   </p>
                   {aboutContent.dataSources && aboutContent.dataSources.length > 0 && (
                     <div className="mt-3 border-t border-gray-200 pt-2 md:mt-4 md:pt-3">
-                      <span className="text-[11px] font-medium text-gray-400 md:text-xs">Data Sources</span>
+                      <span className="text-[11px] font-medium text-gray-400 md:text-xs">
+                        Data Sources
+                      </span>
                       <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-gray-500 md:gap-x-3 md:gap-y-1 md:text-xs">
                         {aboutContent.dataSources.map((s) => (
-                          <span key={s}><InlineMarkdown>{s}</InlineMarkdown></span>
+                          <span key={s}>
+                            <InlineMarkdown>{s}</InlineMarkdown>
+                          </span>
                         ))}
                       </div>
                     </div>
@@ -338,7 +411,10 @@ export default function ChoroplethMap<K extends string>({
               )}
             </div>
           )}
-          <ShareMenu pageType={mapType ? `map-${mapType}` : 'map'} context={{ geo_level: geoLevel }} />
+          <ShareMenu
+            pageType={mapType ? `map-${mapType}` : 'map'}
+            context={{ geo_level: geoLevel }}
+          />
         </div>
       </div>
 
@@ -351,7 +427,9 @@ export default function ChoroplethMap<K extends string>({
         layers={[...dataLayers, outlineLayer, ...extraLayers, locationLayer].filter(Boolean)}
         useDevicePixels={false}
         deviceProps={{ webgl: { preserveDrawingBuffer: true } }}
-        getCursor={({ isDragging, isHovering }) => (isDragging ? 'grabbing' : isHovering && (drawerConfig || onMapClick) ? 'pointer' : 'grab')}
+        getCursor={({ isDragging, isHovering }) =>
+          isDragging ? 'grabbing' : isHovering && (drawerConfig || onMapClick) ? 'pointer' : 'grab'
+        }
         onHover={onHover}
         onClick={handleClick}
       >
@@ -426,14 +504,18 @@ export default function ChoroplethMap<K extends string>({
               onClose={() => setPreviewProps(null)}
             />
           )}
-          <BudgetDrawer
-            props={selectedProps}
-            geoLevel={geoLevel as string as LossGeoLevel}
-            config={drawerConfig}
-            onClose={() => setSelectedProps(null)}
-            fiscalYear={fiscalYear}
-            mapType={mapType}
-          />
+          <BudgetViewContext
+            value={{ view: { longitude, latitude, zoom, bearing, pitch }, agency, containerRef }}
+          >
+            <BudgetDrawer
+              props={selectedProps}
+              geoLevel={geoLevel as string as LossGeoLevel}
+              config={drawerConfig}
+              onClose={() => setSelectedProps(null)}
+              fiscalYear={fiscalYear}
+              mapType={mapType}
+            />
+          </BudgetViewContext>
         </>
       )}
 

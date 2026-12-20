@@ -17,12 +17,12 @@ export function validateMapSearch(search: Record<string, unknown>): MapSearchPar
 }
 
 /**
- * On mount, if lat/lng are present, scrolls to the top of the page
- * so the header and explainer text are visible.
+ * Show the header and explainer on coordinate links unless a scorecard
+ * return is restoring the map’s position on the page.
  */
 export function useScrollToTop(lat?: number, lng?: number) {
   useEffect(() => {
-    if (lat != null && lng != null) {
+    if (lat != null && lng != null && !window.history.state?.mapReturn) {
       window.scrollTo({ top: 0, behavior: 'instant' })
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps

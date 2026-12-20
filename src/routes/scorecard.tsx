@@ -1,11 +1,9 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useLocation, useRouter } from '@tanstack/react-router'
+import { ArrowLeft } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import ReportCard from '@/components/ReportCard'
 import StateReportCard from '@/components/StateReportCard'
-import {
-  getReportCardData,
-  getStateReportCardData,
-  type FiscalYear,
-} from '@/lib/report-card-data'
+import { getReportCardData, getStateReportCardData, type FiscalYear } from '@/lib/report-card-data'
 
 const VALID_FY = new Set<FiscalYear>(['fy26', 'fy27'])
 
@@ -38,9 +36,53 @@ export const Route = createFileRoute('/scorecard')({
 })
 
 function ScorecardRoute() {
+  const { stateCode, districtId, fiscalYear = 'fy26', chromeless } = Route.useSearch()
+  const mapRoute = fiscalYear === 'fy27' ? '/fy27' : '/fy26'
+  const router = useRouter()
+  const fromMap = useLocation({ select: (loc) => loc.state.fromBudgetMap })
+
+  // The image generator captures direct chromeless visits at a fixed viewport.
+  if (chromeless) return <ScorecardContent mapRoute={mapRoute} />
+
+  return (
+    <>
+      <div className="mx-auto w-full max-w-7xl px-4 pt-4 md:px-6 print:hidden">
+        <Button
+          variant="outline"
+          onClick={() => {
+            if (fromMap && router.history.canGoBack()) return router.history.back()
+
+            const bounds =
+              stateCode &&
+              (districtId
+                ? getReportCardData(stateCode, districtId, fiscalYear)?.district_bounds
+                : getStateReportCardData(stateCode, fiscalYear)?.state_bounds)
+            void router.navigate({
+              to: mapRoute,
+              replace: true,
+              state: bounds
+                ? {
+                    scorecardFocus: {
+                      fiscalYear,
+                      level: districtId ? 'districts' : 'states',
+                      bounds,
+                    },
+                  }
+                : {},
+            })
+          }}
+        >
+          <ArrowLeft /> Back to map
+        </Button>
+      </div>
+      <ScorecardContent mapRoute={mapRoute} />
+    </>
+  )
+}
+
+function ScorecardContent({ mapRoute }: { mapRoute: string }) {
   const { stateCode, districtId, fiscalYear = 'fy26' } = Route.useSearch()
   const fyLabel = fiscalYear === 'fy27' ? 'FY27' : 'FY26'
-  const mapRoute = fiscalYear === 'fy27' ? '/fy27' : '/fy26'
 
   if (!stateCode) {
     return (

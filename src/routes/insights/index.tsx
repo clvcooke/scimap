@@ -1,14 +1,9 @@
 import { lazy, Suspense, useState } from 'react'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { useLocation, createFileRoute, Link } from '@tanstack/react-router'
 import { BookOpen, ExternalLink, Newspaper, Archive, ChevronDown, PenLine } from 'lucide-react'
 import MapAttribution from '@/components/MapAttribution'
 import { InlineMarkdown } from '@/components/InlineMarkdown'
-import {
-  Tabs,
-  TabsList,
-  TabsTrigger,
-  TabsContent,
-} from '@/components/ui/tabs'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { getArticles, getBlogPosts, getPage } from '@/lib/content'
 
 const IDCMap = lazy(() => import('@/components/IDCMap'))
@@ -20,9 +15,7 @@ type Tab = (typeof VALID_TABS)[number]
 export const Route = createFileRoute('/insights/')({
   component: InsightsPage,
   validateSearch: (search: Record<string, unknown>): { tab?: Tab } => {
-    const tab = VALID_TABS.includes(search.tab as Tab)
-      ? (search.tab as Tab)
-      : undefined
+    const tab = VALID_TABS.includes(search.tab as Tab) ? (search.tab as Tab) : undefined
     return tab !== undefined ? { tab } : {}
   },
 })
@@ -38,15 +31,22 @@ const PAGE = getPage('insights')
 function CollapsibleSection({
   title,
   children,
+  initiallyOpen = false,
+  onToggle,
 }: {
+  initiallyOpen?: boolean
+  onToggle?: () => void
   title: string
   children: React.ReactNode
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(initiallyOpen)
   return (
     <div className="rounded-lg border border-gray-200 bg-white shadow-sm">
       <button
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          setOpen(!open)
+          onToggle?.()
+        }}
         className="flex w-full cursor-pointer items-center justify-between px-5 py-4 text-left text-lg font-semibold text-gray-900 hover:bg-gray-50"
       >
         {title}
@@ -59,13 +59,39 @@ function CollapsibleSection({
   )
 }
 
+function ArchivedFY26({ returning }: { returning: boolean }) {
+  const [restoreView, setRestoreView] = useState(returning)
+  return (
+    <CollapsibleSection
+      title="Analysis of White House FY26 Budget Proposal"
+      initiallyOpen={restoreView}
+      onToggle={() => setRestoreView(false)}
+    >
+      <div className="relative h-125 md:h-150">
+        <Suspense
+          fallback={
+            <div className="flex h-full items-center justify-center text-gray-400">
+              Loading map…
+            </div>
+          }
+        >
+          <FY26Map restoreView={restoreView} />
+        </Suspense>
+      </div>
+      <MapAttribution />
+    </CollapsibleSection>
+  )
+}
+
 /* ── Page ──────────────────────────────────────────────────────────── */
 
 function InsightsPage() {
   const a = PAGE.attrs
   const { tab } = Route.useSearch()
+  const entry = useLocation({ select: (loc) => loc.state })
   const navigate = Route.useNavigate()
   const activeTab = tab ?? 'research'
+  const returning = activeTab === 'archived' && entry.mapReturn?.fiscalYear === 'fy26'
 
   return (
     <div className="flex w-full flex-col bg-neutral-50">
@@ -73,7 +99,7 @@ function InsightsPage() {
       <Tabs
         value={activeTab}
         onValueChange={(v) => {
-          void navigate({ search: { tab: v as Tab }, replace: true })
+          if (v !== activeTab) void navigate({ search: { tab: v as Tab }, replace: !returning })
         }}
         className="w-full gap-0"
       >
@@ -85,10 +111,7 @@ function InsightsPage() {
             </p>
 
             <div className="-mb-px mt-5 border-b border-gray-200">
-              <TabsList
-                variant="line"
-                className="h-10 w-full justify-start gap-0"
-              >
+              <TabsList variant="line" className="h-10 w-full justify-start gap-0">
                 <TabsTrigger
                   value="research"
                   className="h-10 gap-2 rounded-none px-2 text-xs font-semibold text-gray-500 hover:text-gray-700 data-active:text-brand-blue after:bg-brand-blue sm:px-4 sm:text-sm"
@@ -126,9 +149,7 @@ function InsightsPage() {
         <TabsContent value="research" className="text-base">
           <div className="w-full px-6 py-8 md:py-10">
             <div className="mx-auto max-w-4xl">
-              <p className="mb-6 leading-relaxed text-gray-600">
-                {a.research_intro}
-              </p>
+              <p className="mb-6 leading-relaxed text-gray-600">{a.research_intro}</p>
 
               <div className="space-y-4">
                 {ARTICLES.map((article) => (
@@ -136,8 +157,8 @@ function InsightsPage() {
                     key={article.title}
                     className="flex gap-5 rounded-lg border border-gray-200 bg-white p-5 shadow-sm"
                   >
-                    {article.image && (
-                      article.url ? (
+                    {article.image &&
+                      (article.url ? (
                         <a
                           href={article.url}
                           target="_blank"
@@ -156,8 +177,7 @@ function InsightsPage() {
                           alt=""
                           className="hidden h-28 w-28 shrink-0 rounded-md object-cover sm:block"
                         />
-                      )
-                    )}
+                      ))}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-3">
                         {article.url ? (
@@ -170,9 +190,7 @@ function InsightsPage() {
                             {article.title}
                           </a>
                         ) : (
-                          <span className="font-semibold text-gray-900">
-                            {article.title}
-                          </span>
+                          <span className="font-semibold text-gray-900">{article.title}</span>
                         )}
                         {article.url && (
                           <a
@@ -187,7 +205,11 @@ function InsightsPage() {
                       </div>
                       {article.date && (
                         <p className="mt-1 text-sm text-gray-400">
-                          {new Date(article.date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+                          {new Date(article.date).toLocaleDateString('en-US', {
+                            year: 'numeric',
+                            month: 'long',
+                            day: 'numeric',
+                          })}
                         </p>
                       )}
                       <p className="mt-2 text-[15px] leading-relaxed text-gray-500">
@@ -261,12 +283,8 @@ function InsightsPage() {
           <div className="w-full px-6 py-8 md:py-10">
             <div className="mx-auto max-w-4xl">
               <div className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm md:p-8">
-                <h2 className="text-lg font-semibold text-gray-900">
-                  {a.substack_heading}
-                </h2>
-                <p className="mt-2 leading-relaxed text-gray-500">
-                  {a.substack_description}
-                </p>
+                <h2 className="text-lg font-semibold text-gray-900">{a.substack_heading}</h2>
+                <p className="mt-2 leading-relaxed text-gray-500">{a.substack_description}</p>
                 <a
                   href={a.substack_url}
                   target="_blank"
@@ -286,25 +304,22 @@ function InsightsPage() {
           <div className="w-full px-6 py-8 md:py-10">
             <div className="mx-auto max-w-4xl space-y-4">
               <CollapsibleSection title="Analysis of Research Infrastructure Funding, 2025">
-                <p className="mb-6 leading-relaxed text-gray-600">
-                  {a.idc_intro}
-                </p>
+                <p className="mb-6 leading-relaxed text-gray-600">{a.idc_intro}</p>
                 <div className="relative h-125 md:h-150">
-                  <Suspense fallback={<div className="flex h-full items-center justify-center text-gray-400">Loading map…</div>}>
+                  <Suspense
+                    fallback={
+                      <div className="flex h-full items-center justify-center text-gray-400">
+                        Loading map…
+                      </div>
+                    }
+                  >
                     <IDCMap />
                   </Suspense>
                 </div>
                 <MapAttribution />
               </CollapsibleSection>
 
-              <CollapsibleSection title="Analysis of White House FY26 Budget Proposal">
-                <div className="relative h-125 md:h-150">
-                  <Suspense fallback={<div className="flex h-full items-center justify-center text-gray-400">Loading map…</div>}>
-                    <FY26Map />
-                  </Suspense>
-                </div>
-                <MapAttribution />
-              </CollapsibleSection>
+              <ArchivedFY26 key={entry.__TSR_key} returning={returning} />
             </div>
           </div>
         </TabsContent>
