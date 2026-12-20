@@ -2,7 +2,7 @@
 
 ## What is this project?
 
-SCIMaP (Science & Community Impacts Mapping Project) is a data visualization platform that maps the economic, health, and employment impacts of federal science funding (NIH, NSF) across the US. It shows baseline funding, grant terminations, and projected budget cuts (FY26/FY27) at state, county, congressional district, and city levels.
+SCIMaP (Science & Community Impacts Mapping Project) is a data visualization platform that maps the economic, health, and employment impacts of federal science funding (NIH, NSF) across the US. It shows baseline funding, grant terminations, and projected budget cuts (FY26/FY27) at state, county, and congressional district levels.
 
 The audience includes policymakers, journalists, advocacy groups, and the general public.
 
@@ -54,12 +54,12 @@ scripts/            # Python data processing scripts
 | Route | Component | Description |
 |-------|-----------|-------------|
 | `/` | `index.tsx` | Home page with ZIP search and key metrics |
-| `/map` | `Map.tsx` | Baseline NIH funding choropleth |
+| `/baseline` | `Map.tsx` | Baseline NIH and NSF funding choropleth |
 | `/fy27` | `FY27Map.tsx` | FY27 budget cut impact map |
 | `/fy26` | `FY26Map.tsx` | FY26 budget cut impact map |
 | `/grants` | `GrantsMap.tsx` | Grant terminations map |
 | `/maps` | `maps.tsx` | Maps gallery/index |
-| `/insights` | `insights.tsx` | Research articles and budget visualizations |
+| `/insights` | `insights/index.tsx` | Research articles and budget visualizations |
 | `/news` | `news.tsx` | Press coverage and releases |
 | `/scorecard` | `scorecard.tsx` | Report card |
 
@@ -78,8 +78,8 @@ Each map type has a corresponding config file in `lib/` (e.g., `fy27-map-config.
 
 ### Geographic levels
 
-Maps support 4 geo levels, switching automatically by zoom:
-- **States** (zoomed out) → **Counties** → **Congressional Districts** → **Cities** (zoomed in)
+Maps let users select a geography independently of zoom:
+- **States**, **Counties**, or **Congressional Districts**
 
 Configured via `GEO_LEVELS` records in each map config.
 
