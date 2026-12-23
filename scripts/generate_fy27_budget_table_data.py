@@ -100,22 +100,24 @@ def region_name(level_name, nih_row, rid):
     return f"{state}-{dd}" if state else rid
 
 
-def canonicalize_northern_mariana_state(rows):
-    """Rename the FY27 NSF state code NA to MP when the name is the Northern Mariana Islands.
+def canonicalize_state_row(row):
+    name = row.get("state_name") or ""
+    if row.get("state") == "NA" and (name.startswith("Northern Mariana") or (not name and row.get("GEOID") == "6998")):
+        return {**row, "state": "MP", "state_name": "Northern Mariana Islands"}
+    return row
 
-    The source file labels that territory state "NA". The map uses MP, from district 6998.
+
+def canonicalize_northern_mariana_state(rows):
+    """Rekey the NSF Northern Mariana row from NA to MP without overwriting an existing MP row.
     """
     row = rows.get("NA")
     if not row:
         return rows
-    name = row.get("state_name") or ""
-    if not name.startswith("Northern Mariana"):
+    renamed = canonicalize_state_row(row)
+    if renamed is row:
         return rows
     if "MP" in rows:
         raise RuntimeError("FY27 state file has both MP and NA for the Northern Mariana Islands")
-    renamed = dict(row)
-    renamed["state"] = "MP"
-    renamed["state_name"] = "Northern Mariana Islands"
     rows = dict(rows)
     rows["MP"] = renamed
     del rows["NA"]
