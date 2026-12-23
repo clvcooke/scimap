@@ -26,7 +26,6 @@ import {
   createStateOutlineLayer,
   positionTooltip,
   useLabelsStyle,
-  getLegislatorKeys,
   isNoData,
   renderNoDataTooltip,
   type MapGeoConfig,
@@ -64,13 +63,15 @@ function trackGeographyClick(
 ): void {
   const eventProps = buildGeographyEventProps(props, geoLevel, mapType)
   track(Events.MAP_GEOGRAPHY_CLICKED, eventProps)
-  const { stateCode, cdFp } = getLegislatorKeys(props)
   setPersonProperties({
-    last_state_code: stateCode || undefined,
-    last_state_name: props.state_name != null ? String(props.state_name) : undefined,
+    last_state_code: eventProps.state_code,
+    last_state_name: eventProps.state_name,
     last_map_type: mapType,
     last_geo_level: geoLevel,
-    last_district_viewed: geoLevel === 'districts' && cdFp ? `${stateCode}-${cdFp}` : undefined,
+    last_district_viewed:
+      eventProps.state_code && eventProps.district_id
+        ? `${eventProps.state_code}-${eventProps.district_id}`
+        : undefined,
   })
 }
 

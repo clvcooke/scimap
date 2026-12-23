@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import posthog from 'posthog-js'
-import { TRACKED_URL_PARAMS, initAnalytics } from './analytics'
+import { TRACKED_URL_PARAMS, buildGeographyEventProps, initAnalytics, repParty } from './analytics'
 
 vi.mock('posthog-js', () => ({
   default: {
@@ -10,6 +10,29 @@ vi.mock('posthog-js', () => ({
     opt_out_capturing: vi.fn(),
   },
 }))
+
+describe('FY27 scorecard attribution', () => {
+  it.each([
+    [{ GEOID: 1198 }, 'DC', '98', 'D'],
+    [{ state: 'DC', CD119FP: '98' }, 'DC', '98', 'D'],
+    [{ GEOID: '0200' }, 'AK', '00', 'R'],
+    [{ GEOID: '0101' }, 'AL', '01', 'R'],
+  ] as const)(
+    'keeps the card ID and resolves the roster party for %o',
+    (props, state, id, party) => {
+      expect(buildGeographyEventProps(props, 'districts', 'fy27')).toMatchObject({
+        state_code: state,
+        district_id: id,
+        rep_party: party,
+      })
+      expect(repParty(state, id)).toBe(party)
+    },
+  )
+
+  it.each(['fy26', 'baseline', 'grants', 'idc'] as const)('preserves %s district IDs', (map) => {
+    expect(buildGeographyEventProps({ GEOID: 1198 }, 'districts', map).district_id).toBe('00')
+  })
+})
 
 describe('TRACKED_URL_PARAMS', () => {
   it('is a non-empty list of param names', () => {

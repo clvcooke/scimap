@@ -1,7 +1,12 @@
 import reportCardDataFy26 from '@/data/report_card_info_fy26.json'
 import reportCardDataFy27 from '@/data/report_card_info_fy27.json'
 import stateReportCardDataFy27 from '@/data/state_report_card_info_fy27.json'
-import { getHouseRep, getSenatorsList, formatPoliticianName } from './legislature'
+import {
+  getHouseRep,
+  getSenatorsList,
+  formatPoliticianName,
+  representativeDistrict,
+} from './legislature'
 
 interface Bounds {
   min_lng: number
@@ -83,18 +88,14 @@ export function getReportCardData(
   const district = data[key]
   if (!district) return null
 
-  const rep = getHouseRep(key)
+  const rep = getHouseRep(`${stateCode}-${representativeDistrict(districtId, fiscalYear)}`)
   const senators = getSenatorsList(stateCode)
 
   return {
     ...district,
     representativeName: rep ? formatPoliticianName(rep.name, rep.party) : null,
-    juniorSenator: senators[0]
-      ? formatPoliticianName(senators[0].name, senators[0].party)
-      : 'N/A',
-    seniorSenator: senators[1]
-      ? formatPoliticianName(senators[1].name, senators[1].party)
-      : 'N/A',
+    juniorSenator: senators[0] ? formatPoliticianName(senators[0].name, senators[0].party) : 'N/A',
+    seniorSenator: senators[1] ? formatPoliticianName(senators[1].name, senators[1].party) : 'N/A',
   }
 }
 
@@ -149,11 +150,7 @@ export function getStateReportCardData(
   const senators = getSenatorsList(stateCode)
   return {
     ...entry,
-    juniorSenator: senators[0]
-      ? formatPoliticianName(senators[0].name, senators[0].party)
-      : 'N/A',
-    seniorSenator: senators[1]
-      ? formatPoliticianName(senators[1].name, senators[1].party)
-      : 'N/A',
+    juniorSenator: senators[0] ? formatPoliticianName(senators[0].name, senators[0].party) : 'N/A',
+    seniorSenator: senators[1] ? formatPoliticianName(senators[1].name, senators[1].party) : 'N/A',
   }
 }

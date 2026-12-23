@@ -1,0 +1,69 @@
+import type { MVTLayer } from '@deck.gl/geo-layers'
+import type { MapProps } from 'react-map-gl/maplibre'
+import { useEffect, useState } from 'react'
+import states from '@/data/table_fy27_states.json'
+import districts from '@/data/table_fy27_districts.json'
+import { checkTile, type Polygons, TileConflict } from './card-preview-tile'
+
+export const cardPreview = import.meta.env.MODE === 'card-preview'
+
+export function useCardDownload(url: string) {
+  const [available, setAvailable] = useState('')
+  useEffect(() => {
+    if (!cardPreview || !url.startsWith('/')) return
+    const controller = new AbortController()
+    void fetch(url, { method: 'HEAD', cache: 'no-store', signal: controller.signal })
+      .then((response) => {
+        if (response.ok && response.headers.get('content-type')?.startsWith('image/png')) {
+          setAvailable(url)
+        }
+      })
+      .catch(() => {
+        // An aborted or failed probe leaves the download unavailable.
+      })
+    return () => controller.abort()
+  }, [url])
+  return !cardPreview || !url.startsWith('/') || available === url
+}
+
+export const previewMapEvents: MapProps = cardPreview
+  ? {
+      onIdle: (event) => {
+        event.target.getCanvas().dataset.mapReady = 'true'
+      },
+      onError: (event) => {
+        event.target.getCanvas().dataset.mapError = String(event.error)
+      },
+    }
+  : {}
+
+// A basemap can be idle while Deck is still decoding the impact tiles.
+export function markLayers(container: HTMLElement | null, layers: MVTLayer[]) {
+  if (!container) return
+  const card = container.closest<HTMLElement>('[data-scorecard]')
+  let geography = ''
+  try {
+    const ready = layers.every((layer) => {
+      const state = layer.props.uniqueIdProperty === 'state'
+      const target = state ? card?.dataset.state : card?.dataset.geoid
+      if (!target || !layer.isLoaded) return false
+      const expected = state
+        ? states.find((row) => row.id === target)
+        : districts.find((row) => Number(row.id) === Number(target))
+      if (!expected) throw new Error(`Missing FY27 map row: ${target}`)
+      geography = state ? target : expected.name
+      let found = false
+      for (const tile of layer.state.tileset?.selectedTiles ?? []) {
+        const polygons: Polygons | undefined = tile.content?.polygons
+        if (polygons && checkTile(polygons, state ? 'state' : 'GEOID', target, expected))
+          found = true
+      }
+      return found
+    })
+    container.dataset.layersReady = String(ready)
+  } catch (error) {
+    container.dataset.layersReady = 'false'
+    if (error instanceof TileConflict) container.dataset.tileConflict = geography
+    container.dataset.mapError = String(error)
+  }
+}
