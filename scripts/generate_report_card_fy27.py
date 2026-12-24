@@ -1,115 +1,18 @@
+"""Build FY27 state and district JSON from the eight FY27 budget CSVs.
+
+The legacy no-argument entry point writes src/data. For isolated builds use
+preview_fy27.py, which supplies its own data directory and source snapshot.
 """
-Generate FY27 report card JSONs from NIH + NSF budget CSVs.
-
-Writes two files:
-  - src/data/report_card_info_fy27.json       (district-keyed, e.g. "AL-01")
-  - src/data/state_report_card_info_fy27.json (state-keyed, e.g. "AL")
-
-Sources:
-  - data/2027/FY2027 NIH Budget/NIH_budget27_cong.csv  (district NIH)
-  - data/2027/FY2027 NSF Budget/NSF_budget27_cong.csv  (district NSF)
-  - data/2027/FY2027 NIH Budget/top5inst_budg27_cong.csv
-  - data/2027/FY2027 NSF Budget/NSF_budget27_cong_top5inst.csv
-  - data/2027/FY2027 NIH Budget/NIH_budget27_state.csv  (state NIH)
-  - data/2027/FY2027 NSF Budget/NSF_budget27_state.csv  (state NSF)
-  - data/2027/FY2027 NIH Budget/top5inst_budg27_state.csv
-  - data/2027/FY2027 NSF Budget/NSF_budget27_state_top5inst.csv
-  - src/data/report_card_info_fy26.json (reuse district/state bounds)
-
-Institute-level breakdowns (NIA, NCI, NIAID) are not yet available for FY27,
-so those fields are set to 0. The frontend handles this gracefully.
-When institute-level data becomes available, update the CSVs and this script.
-"""
-
 import csv
 import json
+import math
+from collections import defaultdict
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-NIH_DATA_27 = ROOT / "data" / "2027" / "FY2027 NIH Budget"
-NSF_DATA_27 = ROOT / "data" / "2027" / "FY2027 NSF Budget"
-FY26_JSON = ROOT / "src" / "data" / "report_card_info_fy26.json"
-OUTPUT = ROOT / "src" / "data" / "report_card_info_fy27.json"
-STATE_OUTPUT = ROOT / "src" / "data" / "state_report_card_info_fy27.json"
+from generate_fy27_budget_table_data import TERRITORY_FROM_DISTRICT, canonicalize_state_row
 
-
-TOP_N = 3
-
-
-def _load_top_insts_by_district(
-    path: Path,
-    *,
-    name_col: str,
-    econ_col: str,
-    jobs_col: str,
-    econ_out: str,
-    jobs_out: str,
-) -> dict[str, list]:
-    """Aggregate institutions per district by name, sort by econ loss, take top N."""
-    buckets: dict[str, dict[str, dict]] = {}
-    with open(path, encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            key = geoid_to_key(row["GEOID"])
-            if not key:
-                continue
-            name = row[name_col]
-            bucket = buckets.setdefault(key, {})
-            entry = bucket.setdefault(name, {"name": name, "econ": 0.0, "jobs": 0.0})
-            entry["econ"] += float(row[econ_col])
-            entry["jobs"] += float(row[jobs_col])
-    result: dict[str, list] = {}
-    for key, bucket in buckets.items():
-        ranked = sorted(bucket.values(), key=lambda e: e["econ"], reverse=True)[:TOP_N]
-        result[key] = [
-            {"org_name": e["name"], econ_out: e["econ"], jobs_out: e["jobs"]}
-            for e in ranked
-        ]
-    return result
-
-
-def _load_top_insts_by_state(
-    path: Path,
-    *,
-    state_col: str,
-    name_col: str,
-    econ_col: str,
-    jobs_col: str,
-    econ_out: str,
-    jobs_out: str,
-) -> dict[str, list]:
-    """Aggregate institutions per state by name, sort by econ loss, take top N."""
-    buckets: dict[str, dict[str, dict]] = {}
-    with open(path, encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            code = row[state_col]
-            name = row[name_col]
-            bucket = buckets.setdefault(code, {})
-            entry = bucket.setdefault(name, {"name": name, "econ": 0.0, "jobs": 0.0})
-            entry["econ"] += float(row[econ_col])
-            entry["jobs"] += float(row[jobs_col])
-    result: dict[str, list] = {}
-    for code, bucket in buckets.items():
-        ranked = sorted(bucket.values(), key=lambda e: e["econ"], reverse=True)[:TOP_N]
-        result[code] = [
-            {"org_name": e["name"], econ_out: e["econ"], jobs_out: e["jobs"]}
-            for e in ranked
-        ]
-    return result
-
-
-def geoid_to_key(geoid_str: str) -> str:
-    """Convert GEOID like '0101' to key like 'AL-01'."""
-    # GEOID is state_fips (2 digits) + district (2 digits)
-    padded = geoid_str.zfill(4)
-    state_fips = padded[:2]
-    district = padded[2:]
-    state_code = FIPS_TO_STATE.get(state_fips)
-    if state_code is None:
-        return ""
-    return f"{state_code}-{district}"
-
-
-# FIPS code to state abbreviation
+ROOT = Path(__file__).resolve().parents[1]
+FILES = {'state': 'state_report_card_info_fy27.json', 'cong': 'report_card_info_fy27.json'}
 FIPS_TO_STATE = {
     "01": "AL", "02": "AK", "04": "AZ", "05": "AR", "06": "CA",
     "08": "CO", "09": "CT", "10": "DE", "11": "DC", "12": "FL",
@@ -126,193 +29,136 @@ FIPS_TO_STATE = {
 }
 
 
-def main():
-    # Load FY26 for bounds
-    with open(FY26_JSON, encoding="utf-8") as f:
-        fy26 = json.load(f)
+def geoid_to_key(value):
+    code = str(value).zfill(4)
+    if len(code) != 4 or not code.isdigit() or code[:2] not in FIPS_TO_STATE:
+        raise ValueError(f'Invalid district GEOID: {value}')
+    return f'{FIPS_TO_STATE[code[:2]]}-{code[2:]}'
 
-    # Load district-level NIH totals
-    districts = {}
-    with open(NIH_DATA_27 / "NIH_budget27_cong.csv", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            key = geoid_to_key(row["GEOID"])
-            if not key:
-                continue
-            districts[key] = {
-                "state": row["state_name"],
-                "state_code": row["state"],
-                "GEOID": int(row["GEOID"]),
-                "CD119FP": row["GEOID"].zfill(4)[2:],
-                "budg_NIH_cuts_econ_loss": float(row["econ_budg_NIH_cuts"]),
-                "budg_NIH_cuts_job_loss": float(row["jobs_budg_NIH_cuts"]),
-                "budg_NSF_cuts_econ_loss": 0.0,
-                "budg_NSF_cuts_job_loss": 0.0,
-                "budg_total_cuts_econ_loss": float(row["econ_budg_NIH_cuts"]),
-                "budg_total_cuts_job_loss": float(row["jobs_budg_NIH_cuts"]),
-                # Institute breakdowns not yet available for FY27
-                "budg_NIA_cuts_econ_loss": 0,
-                "budg_NCI_cuts_econ_loss": 0,
-                "budg_NIAID_cuts_econ_loss": 0,
-            }
 
-    # Load district-level NSF totals and merge
-    with open(NSF_DATA_27 / "NSF_budget27_cong.csv", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            key = geoid_to_key(row["GEOID"])
-            if not key or key not in districts:
-                continue
-            nsf_econ = float(row["econ_budg_NSF_cuts"])
-            nsf_jobs = float(row["jobs_budg_NSF_cuts"])
-            districts[key]["budg_NSF_cuts_econ_loss"] = nsf_econ
-            districts[key]["budg_NSF_cuts_job_loss"] = nsf_jobs
-            districts[key]["budg_total_cuts_econ_loss"] = (
-                districts[key]["budg_NIH_cuts_econ_loss"] + nsf_econ
-            )
-            districts[key]["budg_total_cuts_job_loss"] = (
-                districts[key]["budg_NIH_cuts_job_loss"] + nsf_jobs
-            )
+def sources(nih, nsf):
+    for level in FILES:
+        yield level, 'NIH', nih / f'NIH_budget27_{level}.csv', nih / f'top5inst_budg27_{level}.csv'
+        yield level, 'NSF', nsf / f'NSF_budget27_{level}.csv', nsf / f'NSF_budget27_{level}_top5inst.csv'
 
-    # Load top NIH institutions per district (top 3 after aggregating any dupes)
-    top_nih_by_district = _load_top_insts_by_district(
-        NIH_DATA_27 / "top5inst_budg27_cong.csv",
-        name_col="org_name",
-        econ_col="econ_budg_NIH_cuts",
-        jobs_col="jobs_budg_NIH_cuts",
-        econ_out="budg_NIH_cuts_econ_loss",
-        jobs_out="budg_NIH_cuts_job_loss",
-    )
 
-    # Load top NSF institutions per district
-    top_nsf_by_district = _load_top_insts_by_district(
-        NSF_DATA_27 / "NSF_budget27_cong_top5inst.csv",
-        name_col="inst_name",
-        econ_col="econ_budg_NSF_cuts",
-        jobs_col="jobs_budg_NSF_cuts",
-        econ_out="budg_NSF_cuts_econ_loss",
-        jobs_out="budg_NSF_cuts_job_loss",
-    )
+def losses(row, agency):
+    values = {f'budg_{agency}_cuts_{metric}_loss': float(row[f'{column}_budg_{agency}_cuts'])
+              for metric, column in [('econ', 'econ'), ('job', 'jobs')]}
+    if not all(map(math.isfinite, values.values())):
+        raise ValueError(f'Non-finite {agency} losses')
+    return values
 
-    # Combine everything
-    result = {}
-    for key, district in districts.items():
-        # Reuse bounds from FY26 (same 119th Congress districts)
-        fy26_entry = fy26.get(key)
-        if fy26_entry is None:
-            print(f"Warning: no FY26 bounds for {key}, skipping")
+
+def build(data, inputs):
+    # Keep only geometry from the existing FY27 cards. Do not infer eligibility
+    # from an old Congress, or use old values when a source row is missing.
+    state_names = {r['id']: r['name'] for r in json.loads((data / 'table_fy27_states.json').read_text())}
+    state_codes = {name: code for code, name in state_names.items()}
+    geometry = {level: json.loads((data / name).read_text()) for level, name in FILES.items()}
+    records = defaultdict(dict)
+    issues = defaultdict(list)
+    for level, agency, totals, institutions in inputs:
+        def key_for(row):
+            if level == 'cong':
+                key = geoid_to_key(row['GEOID'])
+            else:
+                key = row.get('state') or state_codes[row['state_name']]
+                if row.get('GEOID') and geoid_to_key(row['GEOID'])[:2] != key:
+                    issues[key].append(f'{agency} GEOID state mismatch')
+                    return None
+            code = key[:2]
+            if row.get('state', code) != code:
+                issues[key].append(f'{agency} state code mismatch')
+                return None
+            if not (state_names.get(code) or '').strip():
+                issues[key].append('missing map state name')
+                return None
+            if row.get('state_name') and row['state_name'] != state_names[code]:
+                issues[key].append(f'{agency} state name mismatch')
+                return None
+            return key
+
+        with totals.open(encoding='utf-8-sig') as stream:
+            for row in map(canonicalize_state_row, csv.DictReader(stream)):
+                key = key_for(row)
+                if key is None:
+                    continue
+                code = key[:2]
+                card = records[key]
+                if f'budg_{agency}_cuts_job_loss' in card:
+                    issues[key].append(f'duplicate {agency} total')
+                try:
+                    card.update(losses(row, agency))
+                except (TypeError, ValueError):
+                    issues[key].append(f'invalid or missing {agency} loss')
+                card.update(state_code=code, state=state_names[code])
+                if level == 'cong':
+                    card.update(GEOID=int(row['GEOID']), CD119FP=key[-2:])
+
+        # Ranking is by economic loss after summing repeated institution names.
+        buckets = defaultdict(dict)
+        with institutions.open(encoding='utf-8-sig') as stream:
+            for row in map(canonicalize_state_row, csv.DictReader(stream)):
+                key = key_for(row)
+                if key is None:
+                    continue
+                name = (row['org_name' if agency == 'NIH' else 'inst_name'] or '').strip()
+                if not name or name == 'NA':
+                    issues[key].append(f'missing {agency} institution name')
+                    continue
+                try:
+                    values = losses(row, agency)
+                except (TypeError, ValueError):
+                    issues[key].append(f'invalid or missing {agency} institution loss')
+                    continue
+                entry = buckets[key].setdefault(name, {'org_name': name})
+                for field, value in values.items():
+                    entry[field] = entry.get(field, 0) + value
+        for key, bucket in buckets.items():
+            records[key][f'top_{agency.lower()}_impact'] = sorted(
+                bucket.values(), key=lambda item: item[f'budg_{agency}_cuts_econ_loss'], reverse=True)[:3]
+
+    output = {level: {} for level in FILES}
+    for key, card in records.items():
+        level = 'cong' if '-' in key else 'state'
+        for agency in ('NIH', 'NSF'):
+            if f'budg_{agency}_cuts_job_loss' not in card:
+                issues[key].append(f'missing {agency} total')
+            if not card.get(f'top_{agency.lower()}_impact'):
+                issues[key].append(f'missing {agency} institutions')
+        if key not in geometry[level]:
+            issues[key].append('missing FY27 bounds')
+        if key in issues:
             continue
-
-        entry = {
-            "district_bounds": fy26_entry["district_bounds"],
-            "state_bounds": fy26_entry["state_bounds"],
-            "top_nih_impact": top_nih_by_district.get(key, []),
-            "top_nsf_impact": top_nsf_by_district.get(key, []),
-            **district,
-        }
-        result[key] = entry
-
-    with open(OUTPUT, "w", encoding="utf-8") as f:
-        json.dump(result, f)
-
-    print(f"Generated {OUTPUT} with {len(result)} districts")
-
-    state_result = build_state_result(result)
-    with open(STATE_OUTPUT, "w", encoding="utf-8") as f:
-        json.dump(state_result, f)
-    print(f"Generated {STATE_OUTPUT} with {len(state_result)} states")
+        for field in ('state_bounds', 'district_bounds') if level == 'cong' else ('state_bounds',):
+            card[field] = geometry[level][key][field]
+        for metric in ('econ', 'job'):
+            card[f'budg_total_cuts_{metric}_loss'] = sum(
+                card[f'budg_{agency}_cuts_{metric}_loss'] for agency in ('NIH', 'NSF'))
+        output[level][key] = card
+    return output, issues
 
 
-def build_state_result(districts: dict) -> dict:
-    """Assemble state-level entries from state CSVs + reused bounds."""
-    # state_bounds are identical across districts in the same state — grab
-    # one per state from whatever district we already built.
-    bounds_by_state: dict[str, dict] = {}
-    name_by_code: dict[str, str] = {}
-    for entry in districts.values():
-        code = entry["state_code"]
-        bounds_by_state.setdefault(code, entry["state_bounds"])
-        name_by_code.setdefault(code, entry["state"])
-
-    states: dict[str, dict] = {}
-
-    with open(NIH_DATA_27 / "NIH_budget27_state.csv", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            code = row["state"]
-            if code not in bounds_by_state:
-                continue
-            states[code] = {
-                "state": row["state_name"],
-                "state_code": code,
-                "state_bounds": bounds_by_state[code],
-                "budg_NIH_cuts_econ_loss": float(row["econ_budg_NIH_cuts"]),
-                "budg_NIH_cuts_job_loss": float(row["jobs_budg_NIH_cuts"]),
-                "budg_NSF_cuts_econ_loss": 0.0,
-                "budg_NSF_cuts_job_loss": 0.0,
-                "budg_total_cuts_econ_loss": float(row["econ_budg_NIH_cuts"]),
-                "budg_total_cuts_job_loss": float(row["jobs_budg_NIH_cuts"]),
-                "budg_NIA_cuts_econ_loss": 0,
-                "budg_NCI_cuts_econ_loss": 0,
-                "budg_NIAID_cuts_econ_loss": 0,
-                "top_nih_impact": [],
-                "top_nsf_impact": [],
-            }
-
-    with open(NSF_DATA_27 / "NSF_budget27_state.csv", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            code = row["state"]
-            if code not in states:
-                continue
-            nsf_econ = float(row["econ_budg_NSF_cuts"])
-            nsf_jobs = float(row["jobs_budg_NSF_cuts"])
-            states[code]["budg_NSF_cuts_econ_loss"] = nsf_econ
-            states[code]["budg_NSF_cuts_job_loss"] = nsf_jobs
-            states[code]["budg_total_cuts_econ_loss"] = (
-                states[code]["budg_NIH_cuts_econ_loss"] + nsf_econ
-            )
-            states[code]["budg_total_cuts_job_loss"] = (
-                states[code]["budg_NIH_cuts_job_loss"] + nsf_jobs
-            )
-
-    # NIH top institutions: file is keyed by full state_name, not state code.
-    code_by_name = {v: k for k, v in name_by_code.items()}
-    nih_buckets: dict[str, dict[str, dict]] = {}
-    with open(NIH_DATA_27 / "top5inst_budg27_state.csv", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            code = code_by_name.get(row["state_name"])
-            if code is None or code not in states:
-                continue
-            bucket = nih_buckets.setdefault(code, {})
-            name = row["org_name"]
-            entry = bucket.setdefault(name, {"name": name, "econ": 0.0, "jobs": 0.0})
-            entry["econ"] += float(row["econ_budg_NIH_cuts"])
-            entry["jobs"] += float(row["jobs_budg_NIH_cuts"])
-    for code, bucket in nih_buckets.items():
-        ranked = sorted(bucket.values(), key=lambda e: e["econ"], reverse=True)[:TOP_N]
-        states[code]["top_nih_impact"] = [
-            {
-                "org_name": e["name"],
-                "budg_NIH_cuts_econ_loss": e["econ"],
-                "budg_NIH_cuts_job_loss": e["jobs"],
-            }
-            for e in ranked
-        ]
-
-    # NSF top institutions per state. The CSV lists rows per (state, district)
-    # so the same institution can appear multiple times — aggregate by name.
-    nsf_top_by_state = _load_top_insts_by_state(
-        NSF_DATA_27 / "NSF_budget27_state_top5inst.csv",
-        state_col="state",
-        name_col="inst_name",
-        econ_col="econ_budg_NSF_cuts",
-        jobs_col="jobs_budg_NSF_cuts",
-        econ_out="budg_NSF_cuts_econ_loss",
-        jobs_out="budg_NSF_cuts_job_loss",
-    )
-    for code, items in nsf_top_by_state.items():
-        if code in states:
-            states[code]["top_nsf_impact"] = items
-
-    return states
+def write_cards(data, output):
+    for level, filename in FILES.items():
+        (data / filename).write_text(json.dumps(output[level], allow_nan=False))
 
 
-if __name__ == "__main__":
-    main()
+def refresh(data, inputs):
+    cards, errors = build(data, inputs)
+    uncovered = {key for geoid, code, _ in TERRITORY_FROM_DISTRICT for key in (code, geoid_to_key(geoid))}
+    for level, filename in FILES.items():
+        existing = json.loads((data / filename).read_text()).keys()
+        uncovered.difference_update(existing)
+        for key in existing - cards[level].keys():
+            errors[key].append('would remove existing card')
+    blocking = {key: issues for key, issues in errors.items() if key not in uncovered}
+    if blocking:
+        raise SystemExit(blocking)
+    write_cards(data, cards)
+
+
+if __name__ == '__main__':
+    folder = ROOT / 'data/2027'
+    refresh(ROOT / 'src/data', sources(folder / 'FY2027 NIH Budget', folder / 'FY2027 NSF Budget'))

@@ -1,4 +1,5 @@
 import legislatureData from '@/data/legislators.json'
+import type { FiscalYear } from './report-card-data'
 
 interface Rep {
   name: string
@@ -15,13 +16,15 @@ const data = legislatureData as {
   sens: Record<string, Senators>
 }
 
+export function representativeDistrict(districtId: string, fiscalYear?: FiscalYear) {
+  return fiscalYear !== 'fy26' && districtId === '98' ? '00' : districtId
+}
+
 export function getHouseRep(district: string): Rep | null {
   return data.reps[district] ?? null
 }
 
-export function getSenatorsList(
-  stateCode: string,
-): { name: string; party: string }[] {
+export function getSenatorsList(stateCode: string): { name: string; party: string }[] {
   const senators = data.sens[stateCode]
   if (!senators) return []
   return [senators.junior, senators.senior]

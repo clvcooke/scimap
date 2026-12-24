@@ -1,6 +1,7 @@
 import posthog from 'posthog-js'
 import type { AnyRouter } from '@tanstack/react-router'
-import { getHouseRep, getSenatorsList } from './legislature'
+import type { FiscalYear } from './report-card-data'
+import { getHouseRep, getSenatorsList, representativeDistrict } from './legislature'
 import { getCountyName, getLegislatorKeys, type LossGeoLevel, type TileProps } from './map-shared'
 
 // ── Event catalog ──────────────────────────────────────────────────
@@ -31,14 +32,7 @@ export const Events = {
 export type EventName = (typeof Events)[keyof typeof Events]
 
 export type MapType = 'baseline' | 'grants' | 'fy27' | 'fy26' | 'idc'
-export type SharePlatform =
-  | 'native'
-  | 'copy'
-  | 'x'
-  | 'bluesky'
-  | 'facebook'
-  | 'linkedin'
-  | 'email'
+export type SharePlatform = 'native' | 'copy' | 'x' | 'bluesky' | 'facebook' | 'linkedin' | 'email'
 
 // ── State ──────────────────────────────────────────────────────────
 
@@ -91,9 +85,7 @@ export function initAnalytics(router: AnyRouter): void {
       custom_campaign_params: [...TRACKED_URL_PARAMS],
       session_recording: { maskAllInputs: true },
       loaded: (ph) => {
-        if (
-          new URLSearchParams(window.location.search).get('chromeless') === 'true'
-        ) {
+        if (new URLSearchParams(window.location.search).get('chromeless') === 'true') {
           ph.opt_out_capturing()
         }
       },
@@ -105,10 +97,7 @@ export function initAnalytics(router: AnyRouter): void {
   const now = new Date().toISOString()
   const landingPath = window.location.pathname
   const deviceType = window.innerWidth < 768 ? 'mobile' : 'desktop'
-  setPersonProperties(
-    { first_landing_path: landingPath, first_device_type: deviceType },
-    true,
-  )
+  setPersonProperties({ first_landing_path: landingPath, first_device_type: deviceType }, true)
   setPersonProperties({ last_visit_date: now, last_device_type: deviceType })
 
   // Drive pageviews from the router. onResolved fires once per successful nav.
@@ -152,10 +141,7 @@ export function track(event: EventName, props: Record<string, unknown> = {}): vo
   }
 }
 
-export function setPersonProperties(
-  props: Record<string, unknown>,
-  once = false,
-): void {
+export function setPersonProperties(props: Record<string, unknown>, once = false): void {
   if (!enabled) {
     if (isDev) console.debug('[analytics] set', once ? '(once)' : '', props)
     return
@@ -179,26 +165,19 @@ export function senatorPartyMix(stateCode: string | undefined): string | undefin
   const sens = getSenatorsList(stateCode)
   if (sens.length === 0) return undefined
   const letter = (party: string | undefined) =>
-    party?.startsWith('Republican')
-      ? 'R'
-      : party?.startsWith('Democrat')
-        ? 'D'
-        : 'I'
+    party?.startsWith('Republican') ? 'R' : party?.startsWith('Democrat') ? 'D' : 'I'
   return sens.map((s) => letter(s.party)).join('')
 }
 
 export function repParty(
   stateCode: string | undefined,
-  cdFp: string | undefined,
+  districtId: string | undefined,
+  fiscalYear?: FiscalYear,
 ): string | undefined {
-  if (!stateCode || !cdFp) return undefined
-  const rep = getHouseRep(`${stateCode}-${cdFp}`)
+  if (!stateCode || !districtId) return undefined
+  const rep = getHouseRep(`${stateCode}-${representativeDistrict(districtId, fiscalYear)}`)
   if (!rep) return undefined
-  return rep.party?.startsWith('Republican')
-    ? 'R'
-    : rep.party?.startsWith('Democrat')
-      ? 'D'
-      : 'I'
+  return rep.party?.startsWith('Republican') ? 'R' : rep.party?.startsWith('Democrat') ? 'D' : 'I'
 }
 
 /** Derive analytics props from tile properties + geo level. Shared between
@@ -208,22 +187,23 @@ export function buildGeographyEventProps(
   props: TileProps,
   geoLevel: LossGeoLevel,
   mapType: MapType | undefined,
-): Record<string, unknown> {
-  const { stateCode, cdFp } = getLegislatorKeys(props)
+) {
+  const { stateCode, cdFp, districtId } = getLegislatorKeys(props)
+  const eventDistrict = mapType === 'fy27' ? districtId : cdFp
   return {
     map_type: mapType,
     geo_level: geoLevel,
     state_code: stateCode || undefined,
     state_name: props.state_name != null ? String(props.state_name) : undefined,
     county_name: geoLevel === 'counties' ? getCountyName(props) : undefined,
-    district_id: geoLevel === 'districts' ? cdFp || undefined : undefined,
+    district_id: geoLevel === 'districts' ? eventDistrict || undefined : undefined,
     geoid: props.GEOID != null ? String(props.GEOID) : undefined,
     population: props.pop_2024 != null ? Number(props.pop_2024) : undefined,
     loss_total: props.econ_budg_total_cuts != null ? Number(props.econ_budg_total_cuts) : undefined,
     loss_nih: props.econ_budg_NIH_cuts != null ? Number(props.econ_budg_NIH_cuts) : undefined,
     loss_nsf: props.econ_budg_NSF_cuts != null ? Number(props.econ_budg_NSF_cuts) : undefined,
     job_loss: props.jobs_budg_total_cuts != null ? Number(props.jobs_budg_total_cuts) : undefined,
-    rep_party: geoLevel === 'districts' ? repParty(stateCode, cdFp) : undefined,
+    rep_party: geoLevel === 'districts' ? repParty(stateCode, districtId) : undefined,
     senator_party_mix: senatorPartyMix(stateCode),
   }
 }
