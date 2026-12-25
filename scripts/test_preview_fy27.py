@@ -40,7 +40,8 @@ class PreviewTests(unittest.TestCase):
         sample_inputs(self.folder)
 
     def build(self):
-        return build(DATA, self.folder)
+        cards, issues, _ = build(DATA, self.folder)
+        return cards, issues
 
     def test_snapshot_updates_and_job_zero_is_not_missing(self):
         cards, errors = self.build()
@@ -92,14 +93,78 @@ class PreviewTests(unittest.TestCase):
     def test_stale_rankings_are_separate_from_rebuild_errors(self):
         original, _ = self.build()
         write_cards(self.folder, original)
-        self.assertEqual(stale_cards(self.folder, self.build()[0]), [])
+        _, results, _ = inventory(DATA, {}, original)
+        self.assertEqual(stale_cards(self.folder, self.build()[0], results), [])
         del original['state']['DC']['budg_NIA_cuts_econ_loss']
         write_cards(self.folder, original)
-        self.assertEqual(stale_cards(self.folder, self.build()[0]), ['DC'])
+        self.assertEqual(stale_cards(self.folder, self.build()[0], results), ['DC'])
         sample_inputs(self.folder, 'Updated')
         rebuilt, errors = self.build()
         self.assertFalse(errors)
-        self.assertEqual(stale_cards(self.folder, rebuilt), ['DC', 'DC-98'])
+        self.assertEqual(stale_cards(self.folder, rebuilt, results), ['DC', 'DC-98'])
+
+    def test_stale_coverage_excludes_failed_map_rebuilds(self):
+        built, _ = self.build()
+        write_cards(self.folder, {'state': {'ZZ': {}, 'AL': {}}, 'cong': {'ZZ-01': {}, 'AL-01': {}}})
+        _, results, _ = inventory(DATA, {'AL': ['invalid total']}, built)
+        self.assertEqual(stale_cards(self.folder, built, results), ['DC', 'DC-98', 'ZZ', 'ZZ-01'])
+        for key in ('AL', 'AL-01'):
+            self.assertEqual(results[key]['status'], 'missing')
+
+    def test_duplicate_headers_rejected_before_row_conversion(self):
+        for _, _, totals, top in sources(self.folder):
+            for path in (totals, top):
+                with self.subTest(file=path.name):
+                    original = path.read_text()
+                    header, rows = original.split('\n', 1)
+                    path.write_text(f'{header},{header.split(",")[-1]}\n{rows}')
+                    with self.assertRaisesRegex(ValueError, 'duplicate CSV header'):
+                        self.build()
+                    path.write_text(original)
+
+    def test_snapshot_attribution_checks_both_agencies_against_dc_delegate(self):
+        for agency in ('NIH', 'NSF'):
+            path = self.folder / f'{agency}_budget27_cong.csv'
+            original = path.read_text()
+            header, row = original.splitlines()
+            for name, party, cosmetic in [('Eleanor  Holmes Norton', 'Democrat', True),
+                                           ('Eleanor Holmes Norton', 'Republican', False),
+                                           ('Other', 'Democrat', False), ('', 'Democrat', False)]:
+                with self.subTest(agency=agency, name=name, party=party):
+                    path.write_text(f'{header},rep_name,pol_party\n{row},{name},{party}\n')
+                    cards, errors, attribution = build(DATA, self.folder)
+                    eligible, results, _ = inventory(DATA, errors, cards, attribution)
+                    self.assertEqual('DC-98' in eligible, cosmetic)
+                    self.assertTrue(results['DC-98']['warnings' if cosmetic else 'issues'])
+            path.write_text(original)
+
+    def test_blank_map_attribution_blocks_occupied_seats(self):
+        cards, _ = self.build()
+        for name in ('table_fy27_states.json', 'legislators.json'):
+            (self.folder / name).write_bytes((DATA / name).read_bytes())
+        path = self.folder / 'table_fy27_districts.json'
+        dc = next(row for row in load(DATA / path.name) if row['name'] == 'DC-98')
+        for field in ('rep_name', 'rep_party'):
+            path.write_text(json.dumps([{**dc, field: ''}]))
+            eligible, results, _ = inventory(self.folder, {}, cards)
+            self.assertNotIn('DC-98', eligible)
+            self.assertEqual(results['DC-98']['status'], 'mismatch')
+
+    def test_required_placeholders_and_map_extents(self):
+        cards, _ = self.build()
+        state, district = cards['state']['DC'], cards['cong']['DC-98']
+        del state['budg_NIA_cuts_econ_loss']
+        state['budg_NCI_cuts_econ_loss'] = False
+        district['budg_NIAID_cuts_econ_loss'] = 1
+        del state['state_bounds']
+        district['state_bounds']['min_lat'] = float('inf')
+        district['district_bounds']['max_lng'] = district['district_bounds']['min_lng']
+        eligible, results, _ = inventory(DATA, {}, cards)
+        self.assertFalse(eligible)
+        for key, fields in [('DC', ('budg_NIA_', 'budg_NCI_', 'state_bounds')),
+                            ('DC-98', ('budg_NIAID_', 'state_bounds lat', 'district_bounds lng'))]:
+            for field in fields:
+                self.assertIn(field, ' '.join(results[key]['issues']))
 
     def test_institutions_must_match_their_geography(self):
         for level, agency, _, path in sources(self.folder):

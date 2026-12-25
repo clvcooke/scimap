@@ -34,7 +34,7 @@ def district_key(value):
     return key
 
 
-def validated_rows(reader, level, agency, is_total, names, codes, totals, issues):
+def validated_rows(reader, level, agency, is_total, names, codes, totals, issues, attribution):
     for raw in reader:
         row = canonicalize_state_row(raw)
         if level == 'cong':
@@ -56,6 +56,10 @@ def validated_rows(reader, level, agency, is_total, names, codes, totals, issues
             if agency in agencies:
                 issues[key].append(f'duplicate {agency} total')
             agencies.add(agency)
+            if level == 'cong':
+                for field, column in [('name', 'rep_name'), ('party', 'pol_party')]:
+                    if column in row:
+                        attribution[key].append((agency, field, row[column]))
         else:
             name = row['org_name' if agency == 'NIH' else 'inst_name']
             if not name or name.strip() in ('', 'NA'):
@@ -78,6 +82,7 @@ def build(data, snapshot):
     codes = {name: code for code, name in names.items()}
     issues = defaultdict(list)
     totals = defaultdict(set)
+    attribution = defaultdict(list)
     with tempfile.TemporaryDirectory() as directory:
         stage = Path(directory)
         for level, agency, total_path, top_path in sources(snapshot):
@@ -85,10 +90,13 @@ def build(data, snapshot):
                 with (path.open(encoding='utf-8-sig', newline='') as src,
                       (stage / path.name).open('w', encoding='utf-8', newline='') as dst):
                     reader = csv.DictReader(src)
-                    writer = csv.DictWriter(dst, fieldnames=reader.fieldnames)
+                    headers = reader.fieldnames
+                    if not headers or len(headers) != len(set(headers)):
+                        raise ValueError(f'missing or duplicate CSV header in {path.name}')
+                    writer = csv.DictWriter(dst, fieldnames=headers)
                     writer.writeheader()
                     writer.writerows(validated_rows(reader, level, agency, path == total_path,
-                                                    names, codes, totals, issues))
+                                                    names, codes, totals, issues, attribution))
         generate_cards(stage, stage, bounds=data / BOUNDS, output=stage / FILES['cong'],
                        state_output=stage / FILES['state'])
         cards = {level: load(stage / filename) for level, filename in FILES.items()}
@@ -101,7 +109,7 @@ def build(data, snapshot):
             issues[key].append('not covered by generator')
         if key in issues:
             cards[level].pop(key, None)
-    return cards, issues
+    return cards, issues, attribution
 
 
 def write_cards(data, output):
@@ -137,17 +145,18 @@ def number(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
-def stale_cards(data, built):
+def stale_cards(data, built, results):
     stale = []
     for level, filename in FILES.items():
         original = load(data / filename)
         for key, card in built[level].items():
-            if key in original and original[key] != card:
+            if original.get(key) != card:
                 stale.append(key)
+        stale.extend(key for key in original.keys() - built[level].keys() if key not in results)
     return sorted(stale)
 
 
-def inventory(data, source_errors, built=None):
+def inventory(data, source_errors, built=None, attribution=None):
     roster = load(data / 'legislators.json')
     states = load(data / 'table_fy27_states.json')
     districts = load(data / 'table_fy27_districts.json')
@@ -182,14 +191,19 @@ def inventory(data, source_errors, built=None):
                 rep = roster['reps'].get(result['rep_key'])
                 if rep:
                     people.append(rep)
-                    for field in ('name', 'party'):
-                        value = row.get(f'rep_{field}')
-                        if value and value != rep[field]:
-                            cosmetic = roster_text(value) == roster_text(rep[field])
-                            result['warnings' if cosmetic else 'issues'].append(
-                                f'map rep {field}: {value} vs roster: {rep[field]}')
                 elif row.get('rep_name') != 'Vacant':
                     issues.append('missing representative')
+                expected_rep = rep or {'name': 'Vacant', 'party': row.get('rep_party')}
+                values = [('map', field, row.get(f'rep_{field}')) for field in ('name', 'party')]
+                if attribution:
+                    values.extend(attribution.get(key, []))
+                for source, field, value in values:
+                    expected = expected_rep[field]
+                    if value != expected:
+                        cosmetic = (isinstance(value, str) and isinstance(expected, str)
+                                    and roster_text(value) == roster_text(expected))
+                        result['warnings' if cosmetic else 'issues'].append(
+                            f'{source} rep {field}: {value} vs expected: {expected}')
             senators = roster['sens'].get(code)
             if senators:
                 people.extend([senators['junior'], senators['senior']])
@@ -205,6 +219,17 @@ def inventory(data, source_errors, built=None):
                 issues.append('state mismatch')
             if level == 'cong' and (card.get('GEOID') != int(row['id']) or card.get('CD119FP') != key[-2:]):
                 issues.append('district mismatch')
+            for institute in ('NIA', 'NCI', 'NIAID'):
+                field = f'budg_{institute}_cuts_econ_loss'
+                if not number(card.get(field)) or card[field] != 0:
+                    issues.append(f'{field}: expected zero')
+            for field in ('state_bounds', 'district_bounds') if level == 'cong' else ('state_bounds',):
+                bounds = card.get(field)
+                for axis in ('lat', 'lng'):
+                    low = bounds.get(f'min_{axis}') if isinstance(bounds, dict) else None
+                    high = bounds.get(f'max_{axis}') if isinstance(bounds, dict) else None
+                    if not number(low) or not number(high) or low >= high:
+                        issues.append(f'invalid {field} {axis}')
             for agency in ('NIH', 'NSF', 'total'):
                 for metric, column, tolerance in [('econ', 'econ_loss', .01), ('job', 'jobs_lost', .0001)]:
                     field = f'budg_{agency}_cuts_{metric}_loss'
@@ -359,8 +384,7 @@ def run(args, work, report):
     for path in inputs:
         load(path)
     source_errors = {}
-    built = None
-    report['stale'] = None
+    built = attribution = None
     if args.source:
         snapshot = work / 'inputs'
         snapshot.mkdir()
@@ -370,9 +394,9 @@ def run(args, work, report):
                 inputs.append(Path(shutil.copyfile(path, snapshot / path.name)))
     report['inputs'] = {p.name: digest(p) for p in inputs}
     if args.source:
-        built, source_errors = build(data, snapshot)
-        report['stale'] = stale_cards(data, built)
-    cards, results, counts = inventory(data, source_errors, built)
+        built, source_errors, attribution = build(data, snapshot)
+    cards, results, counts = inventory(data, source_errors, built, attribution)
+    report['stale'] = stale_cards(data, built, results) if args.source else None
     report.update(cards=results, map_counts=counts,
                   missing=[k for k, v in results.items() if v['status'] == 'missing'])
     if counts != {'states': 56, 'districts': 441} or len(results) != 497:
