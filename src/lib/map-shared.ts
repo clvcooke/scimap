@@ -5,6 +5,7 @@ import { MVTLayer, _Tileset2D as Tileset2D } from '@deck.gl/geo-layers'
 import { LUT_BLUES, LUT_OR_RD, LUT_MAGMA_INV, LUT_SIZE, FILL_ALPHA } from './color-lut'
 import {
   getHouseRep,
+  representativeDistrict,
   getSenatorsList,
   formatPoliticianName,
 } from './legislature'
@@ -114,15 +115,13 @@ export function createChoroplethLayer(
     getFillColor: (f: { properties: Record<string, number> }) => {
       if (isNoData(f.properties)) return NO_DATA_FILL
       const v = f.properties[colorProperty] ?? 0
-      const idx =
-        Math.round(colorScale(v > 0 ? Math.log(v) : 0) * (LUT_SIZE - 1)) * 4
+      const idx = Math.round(colorScale(v > 0 ? Math.log(v) : 0) * (LUT_SIZE - 1)) * 4
       return [lut[idx], lut[idx + 1], lut[idx + 2], lut[idx + 3]]
     },
   })
 }
 
-const STATE_TILE =
-  'https://data.scienceimpacts.org/tiles_states_budget26_v2/{z}/{x}/{y}.pbf'
+const STATE_TILE = 'https://data.scienceimpacts.org/tiles_states_budget26_v2/{z}/{x}/{y}.pbf'
 
 export function createStateOutlineLayer(tileUrl: string = STATE_TILE) {
   return new MVTLayer({
@@ -148,14 +147,10 @@ export function positionTooltip(el: HTMLElement, x: number, y: number, container
   const vy = offset.top + y
   const rect = el.getBoundingClientRect()
   el.style.left = `${
-    vx + gap + rect.width > window.innerWidth
-      ? vx - gap - rect.width
-      : vx + gap
+    vx + gap + rect.width > window.innerWidth ? vx - gap - rect.width : vx + gap
   }px`
   el.style.top = `${
-    vy + gap + rect.height > window.innerHeight
-      ? vy - gap - rect.height
-      : vy + gap
+    vy + gap + rect.height > window.innerHeight ? vy - gap - rect.height : vy + gap
   }px`
 }
 
@@ -164,7 +159,7 @@ export function positionTooltip(el: HTMLElement, x: number, y: number, container
  * lookups, falling back to parsing FIPS/GEOID when tiles don't carry explicit
  * `state_code` / `CD119FP` fields.
  */
-export function getLegislatorKeys(props: TileProps): { stateCode: string; cdFp: string } {
+export function getLegislatorKeys(props: TileProps) {
   let stateAbbr = props.state != null ? String(props.state) : ''
   if (!stateAbbr && props.FIPS) {
     stateAbbr = FIPS_TO_STATE[String(props.FIPS).padStart(5, '0').slice(0, 2)] ?? ''
@@ -173,12 +168,13 @@ export function getLegislatorKeys(props: TileProps): { stateCode: string; cdFp: 
     stateAbbr = FIPS_TO_STATE[String(props.GEOID).padStart(4, '0').slice(0, 2)] ?? ''
   }
   const stateCode = props.state_code != null ? String(props.state_code) : stateAbbr
-  const rawCdFp = props.CD119FP != null
-    ? String(props.CD119FP)
-    : (props.GEOID ? String(props.GEOID).padStart(4, '0').slice(-2) : '')
-  // GEOIDs ending in 98 are territory/DC delegate seats; legislators.json keys them as XX-00
-  const cdFp = rawCdFp === '98' ? '00' : rawCdFp
-  return { stateCode, cdFp }
+  const rawCdFp =
+    props.CD119FP != null
+      ? String(props.CD119FP).padStart(2, '0')
+      : props.GEOID
+        ? String(props.GEOID).padStart(4, '0').slice(-2)
+        : ''
+  return { stateCode, cdFp: representativeDistrict(rawCdFp), districtId: rawCdFp }
 }
 
 export function getStateAbbr(props: TileProps): string {
@@ -218,7 +214,8 @@ export function buildTooltipHeader(
     if (num === '98' && stateAbbr !== 'DC') {
       locationLine = stateName(stateAbbr)
     } else {
-      const distLabel = num === '00' ? 'At-Large' : num === '98' ? 'No District' : `District ${parseInt(num, 10)}`
+      const distLabel =
+        num === '00' ? 'At-Large' : num === '98' ? 'No District' : `District ${parseInt(num, 10)}`
       locationLine = `${stateAbbr} (${distLabel})`
     }
   }
@@ -256,34 +253,35 @@ export function renderNoDataTooltip(props: TileProps, geoLevel: string): string 
 // (text/icon) layers, and set a transparent background so the labels
 // render on top of the DeckGL choropleth without hiding it.
 
-const POSITRON_URL =
-  'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json'
+const POSITRON_URL = 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json'
 
 let _labelsStylePromise: Promise<StyleSpecification> | null = null
 
 export function getLabelsStyle(): Promise<StyleSpecification> {
   _labelsStylePromise ??= fetch(POSITRON_URL)
-      .then((r) => r.json())
-      .then((style: StyleSpecification) => ({
-        ...style,
-        layers: style.layers
-          .filter((l) => l.type === 'symbol')
-          .map((l) => ({
-            ...l,
-            paint: {
-              ...l.paint,
-              'text-color': '#2c2c2c',
-              'text-halo-color': 'rgba(255,255,255,0.85)',
-              'text-halo-width': 2,
-            },
-          })),
-      }))
+    .then((r) => r.json())
+    .then((style: StyleSpecification) => ({
+      ...style,
+      layers: style.layers
+        .filter((l) => l.type === 'symbol')
+        .map((l) => ({
+          ...l,
+          paint: {
+            ...l.paint,
+            'text-color': '#2c2c2c',
+            'text-halo-color': 'rgba(255,255,255,0.85)',
+            'text-halo-width': 2,
+          },
+        })),
+    }))
   return _labelsStylePromise
 }
 
 export function useLabelsStyle() {
   const [style, setStyle] = useState<StyleSpecification | undefined>()
-  useEffect(() => { void getLabelsStyle().then(setStyle) }, [])
+  useEffect(() => {
+    void getLabelsStyle().then(setStyle)
+  }, [])
   return style
 }
 

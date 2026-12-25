@@ -15,6 +15,7 @@ import type { StateReportCardData, FiscalYear } from '@/lib/report-card-data'
 import { FILL_ALPHA } from '@/lib/color-lut'
 import { useIsMobile } from '@/hooks/use-mobile'
 import ColorScale from './ColorScale'
+import { cardPreview, markLayers, previewMapEvents, useCardDownload } from '@/lib/card-preview'
 import { Events, track, setPersonProperties, senatorPartyMix } from '@/lib/analytics'
 
 const DOMAIN = 'https://data.scienceimpacts.org'
@@ -48,11 +49,7 @@ function fitBounds(
   return { longitude, latitude, zoom }
 }
 
-function createMagmaStateLayer(
-  tileUrl: string,
-  highlightId: string,
-  colorProperty: string,
-) {
+function createMagmaStateLayer(tileUrl: string, highlightId: string, colorProperty: string) {
   const lower = Math.log(STATE_DOMAIN[0])
   const upper = Math.log(STATE_DOMAIN[1])
   const cs = scaleLinear().domain([lower, upper]).range([0, 1]).clamp(true)
@@ -74,12 +71,11 @@ function createMagmaStateLayer(
       const t = cs(v > 0 ? Math.log(v) : 0)
       const c = interpolateMagma(1 - t)
       const rgb = c.startsWith('rgb')
-        ? c.slice(4, -1).split(',').map((s) => parseInt(s.trim(), 10))
-        : [
-            parseInt(c.slice(1, 3), 16),
-            parseInt(c.slice(3, 5), 16),
-            parseInt(c.slice(5, 7), 16),
-          ]
+        ? c
+            .slice(4, -1)
+            .split(',')
+            .map((s) => parseInt(s.trim(), 10))
+        : [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]
       const alpha = f.properties.state === highlightId ? FILL_ALPHA : 70
       return [rgb[0], rgb[1], rgb[2], alpha]
     },
@@ -132,10 +128,14 @@ function MiniMap({
         initialViewState={viewState}
         controller={false}
         layers={layers}
+        onAfterRender={() => {
+          if (cardPreview) markLayers(containerRef.current, layers)
+        }}
         getCursor={() => 'default'}
       >
         <Map
           attributionControl={false}
+          {...previewMapEvents}
           mapStyle="https://basemaps.cartocdn.com/gl/positron-gl-style/style.json"
         />
       </DeckGL>
@@ -196,7 +196,7 @@ function InfoCard({ data }: { data: StateReportCardData }) {
                 {formatCurrency(data.budg_NIH_cuts_econ_loss)}
               </span>
             </div>
-            {data.budg_NSF_cuts_econ_loss > 0 && (
+            {data.budg_NSF_cuts_econ_loss != null && (
               <div className="flex justify-between gap-2">
                 <span className="text-gray-600">&bull; NSF:</span>
                 <span className="font-medium text-orange-700">
@@ -264,7 +264,8 @@ export default function StateReportCard({
       ? `https://scienceimpacts.org${window.location.pathname}${window.location.search}`
       : ''
 
-  const hasDownloadableImage = true
+  const imageUrl = `${cardPreview ? '' : DOMAIN}/report-cards-${fiscalYear}-v2/report-card-${data.state_code}.png`
+  const hasDownloadableImage = useCardDownload(imageUrl)
 
   useEffect(() => {
     track(Events.SCORECARD_VIEWED, {
@@ -288,10 +289,11 @@ export default function StateReportCard({
       state_code: data.state_code,
       fiscal_year: fiscalYear,
     })
-    const imageUrl = `${DOMAIN}/report-cards-${fiscalYear}-v2/report-card-${data.state_code}.png`
     const fileName = `fact-sheet-${fiscalYear}-${data.state_code}.png`
     try {
       const response = await fetch(imageUrl)
+      if (cardPreview && !response.headers.get('content-type')?.startsWith('image/png'))
+        throw new Error('PNG not rendered')
       const blob = await response.blob()
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -343,7 +345,11 @@ export default function StateReportCard({
   )
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 md:px-6 md:py-8">
+    <div
+      data-scorecard
+      data-state={data.state_code}
+      className="mx-auto max-w-7xl px-4 py-6 md:px-6 md:py-8"
+    >
       <div className="mb-6 flex flex-col items-center gap-4 md:flex-row md:justify-between">
         <div className="flex items-center gap-3">
           <Link to="/" className="shrink-0">

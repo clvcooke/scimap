@@ -16,6 +16,7 @@ import { FILL_ALPHA } from '@/lib/color-lut'
 import { NO_DATA_FILL, isNoData } from '@/lib/map-shared'
 import { useIsMobile } from '@/hooks/use-mobile'
 import ColorScale from './ColorScale'
+import { cardPreview, markLayers, previewMapEvents, useCardDownload } from '@/lib/card-preview'
 import { Events, track, setPersonProperties, repParty, senatorPartyMix } from '@/lib/analytics'
 
 // ── Constants ──────────────────────────────────────────────────────
@@ -87,20 +88,18 @@ function createMagmaLayer(
     lineWidthMinPixels: 1,
     lineWidthUnits: 'pixels' as const,
     getFillColor: (f: { properties: Record<string, number> }) => {
-      const isSelected =
-        highlightId != null && highlightId == f.properties[uniqueProperty]
+      const isSelected = highlightId != null && highlightId == f.properties[uniqueProperty]
       const alpha = isSelected ? FILL_ALPHA : 70
       if (isNoData(f.properties)) return [NO_DATA_FILL[0], NO_DATA_FILL[1], NO_DATA_FILL[2], alpha]
       const v = f.properties[colorProperty] ?? 0
       const t = cs(v > 0 ? Math.log(v) : 0)
       const c = interpolateMagma(1 - t)
       const rgb = c.startsWith('rgb')
-        ? c.slice(4, -1).split(',').map((s) => parseInt(s.trim(), 10))
-        : [
-            parseInt(c.slice(1, 3), 16),
-            parseInt(c.slice(3, 5), 16),
-            parseInt(c.slice(5, 7), 16),
-          ]
+        ? c
+            .slice(4, -1)
+            .split(',')
+            .map((s) => parseInt(s.trim(), 10))
+        : [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]
       return [rgb[0], rgb[1], rgb[2], alpha]
     },
     updateTriggers: { getFillColor: [highlightId], getLineWidth: [highlightId] },
@@ -137,6 +136,7 @@ function createOutlineLayer(
 // ── Mini-map component ─────────────────────────────────────────────
 
 function MiniMap({
+  preview,
   minLat,
   maxLat,
   minLng,
@@ -146,6 +146,7 @@ function MiniMap({
   colorbarDomain,
   className = '',
 }: {
+  preview: boolean
   minLat: number
   maxLat: number
   minLng: number
@@ -181,10 +182,12 @@ function MiniMap({
         initialViewState={viewState}
         controller={false}
         layers={layers}
+        {...(preview && { onAfterRender: () => markLayers(containerRef.current, layers) })}
         getCursor={() => 'default'}
       >
         <Map
           attributionControl={false}
+          {...(preview && previewMapEvents)}
           mapStyle="https://basemaps.cartocdn.com/gl/positron-gl-style/style.json"
         />
       </DeckGL>
@@ -201,9 +204,7 @@ function MiniMap({
 
 function InfoCard({ data, fiscalYear }: { data: ReportCardData; fiscalYear: FiscalYear }) {
   const districtCode =
-    data.CD119FP === '00'
-      ? `${data.state_code}-AL`
-      : `${data.state_code}-${data.CD119FP}`
+    data.CD119FP === '00' ? `${data.state_code}-AL` : `${data.state_code}-${data.CD119FP}`
 
   return (
     <div className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm md:p-5">
@@ -262,11 +263,11 @@ function InfoCard({ data, fiscalYear }: { data: ReportCardData; fiscalYear: Fisc
                     {formatCurrency(data.budg_NIH_cuts_econ_loss)}
                   </span>
                 </div>
-                {(data.budg_NSF_cuts_econ_loss ?? 0) > 0 && (
+                {data.budg_NSF_cuts_econ_loss != null && (
                   <div className="flex justify-between gap-2">
                     <span className="text-gray-600">&bull; NSF:</span>
                     <span className="font-medium text-orange-700">
-                      {formatCurrency(data.budg_NSF_cuts_econ_loss!)}
+                      {formatCurrency(data.budg_NSF_cuts_econ_loss)}
                     </span>
                   </div>
                 )}
@@ -280,9 +281,13 @@ function InfoCard({ data, fiscalYear }: { data: ReportCardData; fiscalYear: Fisc
               </span>
             </div>
           )}
-          {(data.budg_NIA_cuts_econ_loss > 0 || data.budg_NCI_cuts_econ_loss > 0 || data.budg_NIAID_cuts_econ_loss > 0) && (
+          {(data.budg_NIA_cuts_econ_loss > 0 ||
+            data.budg_NCI_cuts_econ_loss > 0 ||
+            data.budg_NIAID_cuts_econ_loss > 0) && (
             <div className="ml-2 space-y-0.5 text-xs">
-              <div className="mb-0.5 text-xs font-medium text-gray-500">NIH Institute Breakdown:</div>
+              <div className="mb-0.5 text-xs font-medium text-gray-500">
+                NIH Institute Breakdown:
+              </div>
               <div className="flex justify-between gap-2">
                 <span className="text-gray-600">&bull; Aging Research:</span>
                 <span className="font-medium text-orange-700">
@@ -349,40 +354,54 @@ function InfoCard({ data, fiscalYear }: { data: ReportCardData; fiscalYear: Fisc
 
 // ── Main ReportCard ────────────────────────────────────────────────
 
-export default function ReportCard({ data, fiscalYear = 'fy26' }: { data: ReportCardData; fiscalYear?: FiscalYear }) {
+export default function ReportCard({
+  data,
+  fiscalYear = 'fy26',
+}: {
+  data: ReportCardData
+  fiscalYear?: FiscalYear
+}) {
   const fyLabel = fiscalYear === 'fy27' ? 'FY27' : 'FY26'
   const fyYear = fiscalYear === 'fy27' ? '2027' : '2026'
   const [shareOpen, setShareOpen] = useState(false)
   const isMobile = useIsMobile()
 
+  const isDC = (fiscalYear === 'fy27' ? data.state_code : data.state) === 'DC'
   const districtName =
-    data.CD119FP === '00' ? 'At Large' : data.CD119FP === '98' && data.state === 'DC' ? 'No District' : `District ${parseInt(data.CD119FP, 10)}`
+    data.CD119FP === '00'
+      ? 'At Large'
+      : data.CD119FP === '98' && isDC
+        ? 'No District'
+        : `District ${parseInt(data.CD119FP, 10)}`
   const districtTitle = `${data.state} ${districtName}`
 
-  const currentUrl = typeof window !== 'undefined'
-    ? `https://scienceimpacts.org${window.location.pathname}${window.location.search}`
-    : ''
+  const currentUrl =
+    typeof window !== 'undefined'
+      ? `https://scienceimpacts.org${window.location.pathname}${window.location.search}`
+      : ''
 
   const reportCardImageDir = fiscalYear === 'fy27' ? 'report-cards-fy27-v2' : 'report-cards-v6'
-  const hasDownloadableImage = true
+  const preview = cardPreview && fiscalYear === 'fy27'
+  const imageUrl = `${preview ? '' : DOMAIN}/${reportCardImageDir}/report-card-${data.state_code}-${data.CD119FP}.png`
+  const hasDownloadableImage = useCardDownload(imageUrl)
 
   useEffect(() => {
-    const totalLoss =
-      data.budg_total_cuts_econ_loss ?? data.budg_NIH_cuts_econ_loss
+    const totalLoss = data.budg_total_cuts_econ_loss ?? data.budg_NIH_cuts_econ_loss
+    const party = repParty(data.state_code, data.CD119FP, fiscalYear)
     track(Events.SCORECARD_VIEWED, {
       scorecard_type: 'district',
       state_code: data.state_code,
       district_id: data.CD119FP,
       fiscal_year: fiscalYear,
       rep_name: data.representativeName,
-      rep_party: repParty(data.state_code, data.CD119FP),
+      rep_party: party,
       senator_party_mix: senatorPartyMix(data.state_code),
       total_loss: totalLoss,
       job_loss: data.budg_total_cuts_job_loss ?? data.budg_NIH_cuts_job_loss,
     })
     setPersonProperties({
       last_fiscal_year: fiscalYear,
-      last_rep_party_viewed: repParty(data.state_code, data.CD119FP),
+      last_rep_party_viewed: party,
       last_senator_party_mix: senatorPartyMix(data.state_code),
       last_state_code: data.state_code,
       has_viewed_scorecard: true,
@@ -395,10 +414,11 @@ export default function ReportCard({ data, fiscalYear = 'fy26' }: { data: Report
       district_id: data.CD119FP,
       fiscal_year: fiscalYear,
     })
-    const imageUrl = `${DOMAIN}/${reportCardImageDir}/report-card-${data.state_code}-${data.CD119FP}.png`
     const fileName = `fact-sheet-${fiscalYear}-${data.state_code}-${data.CD119FP === '00' ? 'AL' : data.CD119FP}.png`
     try {
       const response = await fetch(imageUrl)
+      if (preview && !response.headers.get('content-type')?.startsWith('image/png'))
+        throw new Error('PNG not rendered')
       const blob = await response.blob()
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -472,18 +492,18 @@ export default function ReportCard({ data, fiscalYear = 'fy26' }: { data: Report
         data.state_code,
         tiles.colorProperty,
       ),
-      createOutlineLayer(
-        tiles.districts,
-        'GEOID',
-        data.GEOID,
-        'rc-state-district-outline',
-      ),
+      createOutlineLayer(tiles.districts, 'GEOID', data.GEOID, 'rc-state-district-outline'),
     ],
     [data.state_code, data.GEOID, tiles],
   )
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 md:px-6 md:py-8">
+    <div
+      data-scorecard
+      data-state={data.state_code}
+      data-geoid={data.GEOID}
+      className="mx-auto max-w-7xl px-4 py-6 md:px-6 md:py-8"
+    >
       {/* Header */}
       <div className="mb-6 flex flex-col items-center gap-4 md:flex-row md:justify-between">
         <div className="flex items-center gap-3">
@@ -498,8 +518,8 @@ export default function ReportCard({ data, fiscalYear = 'fy26' }: { data: Report
               {districtTitle} — FY{fyYear} Science Funding Impact
             </h2>
             <p className="text-sm text-gray-500">
-              Projected district-level economic losses from cuts proposed in the White House {fyLabel}{' '}
-              budget for NIH{fiscalYear === 'fy27' ? ' and NSF' : ''}
+              Projected district-level economic losses from cuts proposed in the White House{' '}
+              {fyLabel} budget for NIH{fiscalYear === 'fy27' ? ' and NSF' : ''}
             </p>
           </div>
         </div>
@@ -539,6 +559,7 @@ export default function ReportCard({ data, fiscalYear = 'fy26' }: { data: Report
             maxLat={data.district_bounds.max_lat}
             minLng={data.district_bounds.min_lng}
             maxLng={data.district_bounds.max_lng}
+            preview={preview}
             layers={districtLayers}
             showColorbar
             colorbarDomain={DISTRICTS_DOMAIN}
@@ -554,6 +575,7 @@ export default function ReportCard({ data, fiscalYear = 'fy26' }: { data: Report
               maxLat={data.state_bounds.max_lat}
               minLng={data.state_bounds.min_lng}
               maxLng={data.state_bounds.max_lng}
+              preview={preview}
               layers={stateLayers}
               className="min-h-55 flex-1"
             />
@@ -563,6 +585,7 @@ export default function ReportCard({ data, fiscalYear = 'fy26' }: { data: Report
             maxLat={data.district_bounds.max_lat}
             minLng={data.district_bounds.min_lng}
             maxLng={data.district_bounds.max_lng}
+            preview={preview}
             layers={districtLayers}
             showColorbar
             colorbarDomain={DISTRICTS_DOMAIN}
@@ -575,7 +598,11 @@ export default function ReportCard({ data, fiscalYear = 'fy26' }: { data: Report
       <div className="mt-6 text-center text-xs text-gray-500">
         Funding losses are calculated by comparing the FY {fyYear}{' '}
         <a
-          href={fiscalYear === 'fy27' ? '#' : 'https://officeofbudget.od.nih.gov/pdfs/FY26/br/Overview%20of%20FY%202026%20Supplementary%20Tables.pdf'}
+          href={
+            fiscalYear === 'fy27'
+              ? '#'
+              : 'https://officeofbudget.od.nih.gov/pdfs/FY26/br/Overview%20of%20FY%202026%20Supplementary%20Tables.pdf'
+          }
           target="_blank"
           rel="noopener noreferrer"
           className="text-blue-600 underline"
@@ -609,7 +636,10 @@ export default function ReportCard({ data, fiscalYear = 'fy26' }: { data: Report
         >
           U.S. Census data
         </a>
-        .{(data.budg_NIA_cuts_econ_loss > 0 || data.budg_NCI_cuts_econ_loss > 0 || data.budg_NIAID_cuts_econ_loss > 0) &&
+        .
+        {(data.budg_NIA_cuts_econ_loss > 0 ||
+          data.budg_NCI_cuts_econ_loss > 0 ||
+          data.budg_NIAID_cuts_econ_loss > 0) &&
           ' We also list losses specific to research funding for aging (NIA), cancer (NCI), and infectious diseases (NIAID).'}
       </div>
     </div>

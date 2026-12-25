@@ -16,6 +16,9 @@ import {
   type TileProps,
 } from '@/lib/map-shared'
 import type { FiscalYear } from '@/lib/report-card-data'
+import { cardPreview } from '@/lib/card-preview'
+import districtCards from '@/data/report_card_info_fy27.json'
+import stateCards from '@/data/state_report_card_info_fy27.json'
 import { stateName } from '@/lib/constants'
 import { Events, track, buildGeographyEventProps, type MapType } from '@/lib/analytics'
 
@@ -52,12 +55,13 @@ export interface BudgetDrawerConfig {
 function getScorecardParams(
   props: TileProps,
   geoLevel: LossGeoLevel,
+  fiscalYear: FiscalYear,
 ): { stateCode: string; districtId?: string } | null {
-  const { stateCode, cdFp } = getLegislatorKeys(props)
+  const { stateCode, districtId, cdFp } = getLegislatorKeys(props)
   if (!stateCode) return null
   if (geoLevel === 'districts') {
-    if (!cdFp) return null
-    return { stateCode, districtId: cdFp }
+    if (!districtId) return null
+    return { stateCode, districtId: fiscalYear === 'fy27' ? districtId : cdFp }
   }
   if (geoLevel === 'states') return { stateCode }
   return null
@@ -132,8 +136,14 @@ function ScorecardLink({
     (geoLevel === 'states' && fiscalYear === 'fy27')
   if (!hasScorecard) return null
 
-  const sc = getScorecardParams(props, geoLevel)
+  const sc = getScorecardParams(props, geoLevel, fiscalYear)
   if (!sc) return null
+  if (cardPreview && fiscalYear === 'fy27') {
+    const available = sc.districtId
+      ? Object.hasOwn(districtCards, `${sc.stateCode}-${sc.districtId}`)
+      : Object.hasOwn(stateCards, sc.stateCode)
+    if (!available) return null
+  }
 
   return (
     <div className="border-b px-5 py-2">

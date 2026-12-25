@@ -9,6 +9,13 @@ import BudgetDrawer from './BudgetDrawer'
 import BudgetMobileCard from './BudgetMobileCard'
 
 const sample = vi.hoisted(() => ({ props: {} as TileProps }))
+vi.mock('@/lib/card-preview', () => ({ cardPreview: true }))
+vi.mock('@/data/report_card_info_fy27.json', () => ({ default: { 'DC-98': {} } }))
+vi.mock('@/data/state_report_card_info_fy27.json', () => ({ default: { AR: {} } }))
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-router')>()),
+  Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
+}))
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }))
 vi.mock('@/lib/analytics', () => ({
   track: vi.fn(),
@@ -82,6 +89,25 @@ it.each(['Guam', 'San Juan Municipio'])(
     expect(screen.getByText('Population: Not available')).toBeInTheDocument()
   },
 )
+
+it.each([
+  ['AR', '0501', 'fy27', false],
+  ['AR', '', 'fy27', true],
+  ['DC', '1198', 'fy27', true],
+  ['DC', '', 'fy27', false],
+  ['AR', '0501', 'fy26', true],
+] as const)('checks the preview inventory for %s %s %s', (state, GEOID, fiscalYear, available) => {
+  render(
+    <BudgetDrawer
+      props={{ state, GEOID }}
+      geoLevel={GEOID ? 'districts' : 'states'}
+      config={{ stats: () => [], sections: () => [] }}
+      fiscalYear={fiscalYear}
+      onClose={vi.fn()}
+    />,
+  )
+  expect(screen.queryByText('View Full Scorecard') !== null).toBe(available)
+})
 
 it('omits the population line in budget drawers for tiles without a population field', () => {
   render(
