@@ -1,24 +1,8 @@
 #!/usr/bin/env python3
 """
-Screenshot-generate the SCIMaP district Scorecard for every district in a
-fiscal year, served from the repo's local Vite dev server.
-
-Flow:
-  1. Spawn `npm run dev` (from repo root) and wait for http://localhost:5173
-  2. Load src/data/report_card_info_{fy}.json for the target fiscal year
-  3. Screenshot /scorecard?stateCode=X&districtId=Y&fiscalYear={fy} for each
-     district, using a pool of Chromium browsers
-  4. Write PNGs to outputs/report-cards-{fy}/report-card-{state}-{district}.png
-     (matches the filename ReportCard.tsx expects to fetch from R2)
-  5. Shut the dev server down
-
-Upload to R2 after the run, e.g.
-  rclone copy outputs/report-cards-fy27/ r2:scimap-data/report-cards-fy27-v1/ --transfers 32
-
-(The R2 path matches `reportCardImageDir` in src/components/ReportCard.tsx.)
-
-State-level cards are not generated yet — /scorecard currently requires a
-districtId. Will be added once the route supports state-only URLs.
+Capture district and state scorecards from the local Vite dev server.
+The standalone CLI writes outputs/report-cards-{fy}/ and can reuse existing PNGs.
+For fresh FY27 captures verified against the map, see docs/fy27-card-previews.md.
 
 Requires: playwright, tqdm.  After install:  `playwright install chromium`.
 """
@@ -139,6 +123,59 @@ class BrowserPool:
     async def close(self):
         for browser in self.browsers:
             await browser.close()
+
+
+class TileConflict(ValueError):
+    def __init__(self, conflicts):
+        self.conflicts = conflicts
+        super().__init__('; '.join(conflicts.values()))
+
+
+async def render_preview(page, url, expected, map_count):
+    """Capture a fresh card only after the visible content and both map engines agree."""
+    errors = []
+    sparse_tiles = set()
+
+    def check_response(response):
+        if response.request.method == 'HEAD' and '/report-cards-fy27-v2/' in response.url:
+            return
+        if response.status == 404 and response.url.endswith('.pbf') and '/tiles_' in response.url:
+            sparse_tiles.add(response.url)
+        elif response.status >= 400 and response.url.split('?')[0].endswith(('.pbf', '.woff2', '.png', '.json')):
+            errors.append(f'{response.status} {response.url}')
+
+    page.on('response', check_response)
+    try:
+        await page.goto(url, wait_until='domcontentloaded')
+        card = page.locator('[data-scorecard]')
+        await card.wait_for()
+        await page.evaluate('document.fonts.ready')
+        await page.wait_for_function('''count => {
+          const ready = document.querySelectorAll('[data-layers-ready="true"] canvas[data-map-ready]')
+          return document.querySelector('[data-map-error]') || (ready.length === count &&
+            [...ready].every(canvas => canvas.width && canvas.height) &&
+            [...document.images].every(image => image.complete && image.naturalWidth))
+        }''', arg=map_count)
+        conflicts = await page.locator('[data-tile-conflict]').evaluate_all(
+            'els => Object.fromEntries(els.map(el => [el.dataset.tileConflict, el.dataset.mapError]))')
+        if conflicts:
+            raise TileConflict(conflicts)
+        errors.extend(await page.locator('[data-map-error]').evaluate_all('els => els.map(el => el.dataset.mapError)'))
+        if errors:
+            raise ValueError('; '.join(errors[:8]))
+        errors.extend(await page.evaluate('''[...document.fonts].filter(f => f.status === 'error').map(f => f.family)'''))
+        text = ' '.join((await card.inner_text()).split())
+        for label in expected:
+            if ' '.join(label.split()) not in text:
+                errors.append(f'missing label: {label}')
+        image = await card.screenshot(animations='disabled')
+        if len(image) < MIN_PNG_BYTES:
+            errors.append('suspiciously small PNG')
+        if errors:
+            raise ValueError('; '.join(errors[:8]))
+        return image, sorted(sparse_tiles)
+    finally:
+        page.remove_listener('response', check_response)
 
 
 async def screenshot(pool: BrowserPool, url: str, output_path: Path) -> Path | None:
