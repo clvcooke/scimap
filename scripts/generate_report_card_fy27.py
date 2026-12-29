@@ -126,14 +126,14 @@ FIPS_TO_STATE = {
 }
 
 
-def main():
+def main(nih=NIH_DATA_27, nsf=NSF_DATA_27, *, bounds=FY26_JSON, output=OUTPUT, state_output=STATE_OUTPUT):
     # Load FY26 for bounds
-    with open(FY26_JSON, encoding="utf-8") as f:
+    with open(bounds, encoding="utf-8") as f:
         fy26 = json.load(f)
 
     # Load district-level NIH totals
     districts = {}
-    with open(NIH_DATA_27 / "NIH_budget27_cong.csv", encoding="utf-8") as f:
+    with open(nih / "NIH_budget27_cong.csv", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             key = geoid_to_key(row["GEOID"])
             if not key:
@@ -156,7 +156,7 @@ def main():
             }
 
     # Load district-level NSF totals and merge
-    with open(NSF_DATA_27 / "NSF_budget27_cong.csv", encoding="utf-8") as f:
+    with open(nsf / "NSF_budget27_cong.csv", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             key = geoid_to_key(row["GEOID"])
             if not key or key not in districts:
@@ -174,7 +174,7 @@ def main():
 
     # Load top NIH institutions per district (top 3 after aggregating any dupes)
     top_nih_by_district = _load_top_insts_by_district(
-        NIH_DATA_27 / "top5inst_budg27_cong.csv",
+        nih / "top5inst_budg27_cong.csv",
         name_col="org_name",
         econ_col="econ_budg_NIH_cuts",
         jobs_col="jobs_budg_NIH_cuts",
@@ -184,7 +184,7 @@ def main():
 
     # Load top NSF institutions per district
     top_nsf_by_district = _load_top_insts_by_district(
-        NSF_DATA_27 / "NSF_budget27_cong_top5inst.csv",
+        nsf / "NSF_budget27_cong_top5inst.csv",
         name_col="inst_name",
         econ_col="econ_budg_NSF_cuts",
         jobs_col="jobs_budg_NSF_cuts",
@@ -210,18 +210,18 @@ def main():
         }
         result[key] = entry
 
-    with open(OUTPUT, "w", encoding="utf-8") as f:
+    with open(output, "w", encoding="utf-8") as f:
         json.dump(result, f)
 
-    print(f"Generated {OUTPUT} with {len(result)} districts")
+    print(f"Generated {output} with {len(result)} districts")
 
-    state_result = build_state_result(result)
-    with open(STATE_OUTPUT, "w", encoding="utf-8") as f:
+    state_result = build_state_result(result, nih, nsf)
+    with open(state_output, "w", encoding="utf-8") as f:
         json.dump(state_result, f)
-    print(f"Generated {STATE_OUTPUT} with {len(state_result)} states")
+    print(f"Generated {state_output} with {len(state_result)} states")
 
 
-def build_state_result(districts: dict) -> dict:
+def build_state_result(districts: dict, nih=NIH_DATA_27, nsf=NSF_DATA_27) -> dict:
     """Assemble state-level entries from state CSVs + reused bounds."""
     # state_bounds are identical across districts in the same state — grab
     # one per state from whatever district we already built.
@@ -234,7 +234,7 @@ def build_state_result(districts: dict) -> dict:
 
     states: dict[str, dict] = {}
 
-    with open(NIH_DATA_27 / "NIH_budget27_state.csv", encoding="utf-8") as f:
+    with open(nih / "NIH_budget27_state.csv", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             code = row["state"]
             if code not in bounds_by_state:
@@ -256,7 +256,7 @@ def build_state_result(districts: dict) -> dict:
                 "top_nsf_impact": [],
             }
 
-    with open(NSF_DATA_27 / "NSF_budget27_state.csv", encoding="utf-8") as f:
+    with open(nsf / "NSF_budget27_state.csv", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             code = row["state"]
             if code not in states:
@@ -275,7 +275,7 @@ def build_state_result(districts: dict) -> dict:
     # NIH top institutions: file is keyed by full state_name, not state code.
     code_by_name = {v: k for k, v in name_by_code.items()}
     nih_buckets: dict[str, dict[str, dict]] = {}
-    with open(NIH_DATA_27 / "top5inst_budg27_state.csv", encoding="utf-8") as f:
+    with open(nih / "top5inst_budg27_state.csv", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             code = code_by_name.get(row["state_name"])
             if code is None or code not in states:
@@ -299,7 +299,7 @@ def build_state_result(districts: dict) -> dict:
     # NSF top institutions per state. The CSV lists rows per (state, district)
     # so the same institution can appear multiple times — aggregate by name.
     nsf_top_by_state = _load_top_insts_by_state(
-        NSF_DATA_27 / "NSF_budget27_state_top5inst.csv",
+        nsf / "NSF_budget27_state_top5inst.csv",
         state_col="state",
         name_col="inst_name",
         econ_col="econ_budg_NSF_cuts",

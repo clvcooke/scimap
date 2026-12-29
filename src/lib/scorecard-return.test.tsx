@@ -8,10 +8,16 @@ import {
   RouterProvider,
 } from '@tanstack/react-router'
 import { Route as insights } from '@/routes/insights/index'
+import type { ReportCardData } from '@/lib/report-card-data'
+import { Events, track } from '@/lib/analytics'
 import { Route as scorecard } from '@/routes/scorecard'
 import FY26Map from '@/components/FY26Map'
 import { Route as fy27 } from '@/routes/fy27'
 
+vi.mock('@/lib/analytics', async (original) => ({
+  ...(await original<typeof import('@/lib/analytics')>()),
+  track: vi.fn(),
+}))
 vi.mock('@/components/FY27BudgetTable', () => ({ default: () => null }))
 
 vi.mock('@/components/MapTour', () => ({ default: () => null }))
@@ -42,7 +48,13 @@ vi.mock('@deck.gl/react', () => ({
   ),
 }))
 
-vi.mock('@/components/ReportCard', () => ({ default: () => <div>District scorecard</div> }))
+vi.mock('@/components/ReportCard', () => ({
+  default: ({ data }: { data: ReportCardData }) => (
+    <div data-id={data.CD119FP} data-rep={data.representativeName}>
+      District scorecard
+    </div>
+  ),
+}))
 vi.mock('@/components/StateReportCard', () => ({ default: () => null }))
 
 const view = { latitude: 39.04, longitude: -77.05, zoom: 9.25, bearing: 0, pitch: 0 }
@@ -71,7 +83,7 @@ const routeTree = root.addChildren([
   }),
 ])
 
-function start(path: string, state: { fromBudgetMap?: boolean } | null = null) {
+async function start(path: string, state: { fromBudgetMap?: boolean } | null = null) {
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
     addEventListener: vi.fn(),
@@ -88,6 +100,7 @@ function start(path: string, state: { fromBudgetMap?: boolean } | null = null) {
   window.history.replaceState(state, '', path)
   const history = createBrowserHistory()
   const router = createRouter({ routeTree, history })
+  await router.load()
   render(<RouterProvider router={router} />)
   return history
 }
@@ -99,13 +112,62 @@ afterEach(() => {
   window.history.replaceState(null, '', '/')
 })
 
+it('keeps FY26 DC drawer navigation and analytics on district 00', async () => {
+  vi.stubGlobal('scrollBy', vi.fn())
+  vi.stubGlobal('scrollTo', vi.fn())
+  const previous = { ...selection }
+  Object.assign(selection, { state: 'DC', GEOID: '1198' })
+  const history = await start('/fy26')
+  try {
+    fireEvent.click(await screen.findByTestId('camera'))
+    fireEvent.click(await screen.findByText('View Full Scorecard'))
+    await waitFor(() =>
+      expect(history.location.href).toBe('/scorecard?stateCode=DC&districtId=00&fiscalYear=fy26'),
+    )
+    for (const event of [
+      Events.MAP_GEOGRAPHY_CLICKED,
+      Events.BUDGET_DRAWER_OPENED,
+      Events.BUDGET_DRAWER_SCORECARD_CLICKED,
+    ]) {
+      expect(track).toHaveBeenCalledWith(
+        event,
+        expect.objectContaining({ state_code: 'DC', district_id: '00' }),
+      )
+    }
+  } finally {
+    Object.assign(selection, previous)
+    history.destroy()
+  }
+})
+
+it.each([
+  ['DC', '1198', '98', 'Eleanor Holmes Norton'],
+  ['AK', '0200', '00', 'Nicholas J. Begich III'],
+])('keeps the %s card ID separate from the representative key', async (state, GEOID, id, rep) => {
+  vi.stubGlobal('scrollBy', vi.fn())
+  vi.stubGlobal('scrollTo', vi.fn())
+  const previous = { ...selection }
+  Object.assign(selection, { state, GEOID })
+  const history = await start('/fy27?chromeless=true&lat=39&lng=-77')
+  try {
+    fireEvent.click(await screen.findByTestId('camera'))
+    fireEvent.click(await screen.findByText('View Full Scorecard'))
+    const card = await screen.findByText('District scorecard', {}, { timeout: 3000 })
+    expect(card.dataset.id).toBe(id)
+    expect(card.dataset.rep).toContain(rep)
+  } finally {
+    Object.assign(selection, previous)
+    history.destroy()
+  }
+})
+
 it.each(['button', 'browser'])('returns to the same map entry via %s Back', async (action) => {
   const scrollBy = vi.fn()
   vi.stubGlobal('scrollBy', scrollBy)
   const scrollTo = vi.fn()
   vi.stubGlobal('scrollTo', scrollTo)
   const path = '/fy27?chromeless=true&lat=39&lng=-77'
-  const history = start(path)
+  const history = await start(path)
   try {
     const camera = await screen.findByTestId('camera')
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
@@ -151,7 +213,7 @@ it.each(['button', 'browser'])('returns to the same map entry via %s Back', asyn
 it('restores FY26 on history return but not manual archive expansion', async () => {
   const scrollBy = vi.fn()
   vi.stubGlobal('scrollBy', scrollBy)
-  const history = start('/insights?tab=archived')
+  const history = await start('/insights?tab=archived')
   try {
     const title = 'Analysis of White House FY26 Budget Proposal'
     fireEvent.click(await screen.findByText(title))
@@ -180,7 +242,7 @@ it('restores FY26 on history return but not manual archive expansion', async () 
 
 it('keeps the restored archive behind a new tab and replaces ordinary tab changes', async () => {
   vi.stubGlobal('scrollBy', vi.fn())
-  const history = start('/insights?tab=archived')
+  const history = await start('/insights?tab=archived')
   try {
     fireEvent.click(await screen.findByText('Analysis of White House FY26 Budget Proposal'))
     fireEvent.click(await screen.findByTestId('camera'))
@@ -206,7 +268,7 @@ it('keeps the restored archive behind a new tab and replaces ordinary tab change
 it.each([false, true])(
   'hides navigation in screenshots with fromBudgetMap=%s',
   async (fromBudgetMap) => {
-    const history = start('/scorecard?stateCode=MD&districtId=08&chromeless=true', {
+    const history = await start('/scorecard?stateCode=MD&districtId=08&chromeless=true', {
       fromBudgetMap,
     })
     try {
@@ -228,7 +290,7 @@ it.each([
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
       new DOMRect(0, 0, 358, 700),
     )
-    const history = start(`/scorecard?stateCode=MD${district}&fiscalYear=${year}`)
+    const history = await start(`/scorecard?stateCode=MD${district}&fiscalYear=${year}`)
     try {
       fireEvent.click(await screen.findByText('Back to map'))
       const camera = await screen.findByTestId('camera')
@@ -247,7 +309,7 @@ it.each([
 )
 
 it('keeps the budget map fallback for an unknown district', async () => {
-  const history = start('/scorecard?stateCode=MD&districtId=99&fiscalYear=fy27')
+  const history = await start('/scorecard?stateCode=MD&districtId=99&fiscalYear=fy27')
   try {
     fireEvent.click(await screen.findByText('Back to map'))
     await waitFor(() => expect(history.location.href).toBe('/fy27'))
