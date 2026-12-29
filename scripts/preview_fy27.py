@@ -78,6 +78,7 @@ def validated_rows(reader, level, agency, is_total, names, codes, totals, issues
 
 def build(data, snapshot):
     """Validate a private copy before the legacy generator can default a missing total to zero."""
+    load(data / BOUNDS)
     names = {r['id']: r['name'] for r in load(data / 'table_fy27_states.json')}
     codes = {name: code for code, name in names.items()}
     issues = defaultdict(list)

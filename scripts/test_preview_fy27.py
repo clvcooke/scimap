@@ -359,6 +359,17 @@ class PreviewTests(unittest.TestCase):
         self.assertIn('card None', results['DC']['issues'][0])
         self.assertEqual(results['PR-98']['status'], 'missing')
 
+    def test_preview_rejects_duplicate_bounds_before_generation(self):
+        states = 'table_fy27_states.json'
+        (self.folder / states).write_bytes((DATA / states).read_bytes())
+        for key, raw in [('DC-98', '{"DC-98": {}, "DC-98": {}}'),
+                         ('min_lat', '{"DC-98": {"state_bounds": {"min_lat": 38, "min_lat": 30}}}'),
+                         ('max_lng', '{"DC-98": {"district_bounds": {"max_lng": -76, "max_lng": -70}}}')]:
+            with self.subTest(key=key):
+                (self.folder / BOUNDS).write_text(raw)
+                with self.assertRaisesRegex(ValueError, f'duplicate {key}'):
+                    build(self.folder, self.folder)
+
     def test_duplicate_json_is_not_last_write_wins(self):
         path = self.folder / 'bad.json'
         path.write_text('{"AK": {}, "AK": {}}')
