@@ -11,6 +11,7 @@ export function checkTile(
   field: 'state' | 'GEOID',
   target: string,
   expected: Record<string, unknown>,
+  attribution: [string, string | number][],
 ) {
   const ids = polygons.featureIds.value
   let found = false
@@ -21,6 +22,12 @@ export function checkTile(
     if (field === 'state' ? value(field) !== target : Number(value(field)) !== Number(target))
       continue
     found = true
+    if (field === 'GEOID') {
+      for (const [column, name] of [['rep_name', 'name'], ['pol_party', 'party']] as const) {
+        const actual = value(column)
+        if (actual !== undefined) attribution.push([name, actual])
+      }
+    }
     if (Number(value('no_data')) === 1) throw new TileConflict(`${target}: no_data`)
     for (const agency of ['NIH', 'NSF', 'total']) {
       for (const [metric, column, tolerance] of [

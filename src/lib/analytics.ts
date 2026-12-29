@@ -45,6 +45,7 @@ const GA_MEASUREMENT_ID = 'G-CCM3BQY1WQ'
 
 declare global {
   interface Window {
+    dataLayer?: unknown[]
     gtag?: (...args: unknown[]) => void
   }
 }
@@ -66,6 +67,19 @@ const DEFAULT_POSTHOG_HOST = 'https://posthog.scienceimpacts.org'
 export const TRACKED_URL_PARAMS = ['prolific_PID', 'condition'] as const
 
 export function initAnalytics(router: AnyRouter): void {
+  if (import.meta.env.MODE === 'card-preview') return
+
+  const queue = (window.dataLayer ??= [])
+  window.gtag = function () {
+    queue.push(arguments)
+  }
+  window.gtag('js', new Date())
+  window.gtag('config', GA_MEASUREMENT_ID)
+  const script = document.createElement('script')
+  script.async = true
+  script.src = `https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`
+  document.head.append(script)
+
   const envKey = import.meta.env.VITE_POSTHOG_KEY as string | undefined
   const envHost = import.meta.env.VITE_POSTHOG_HOST as string | undefined
   const key = envKey && envKey.length > 0 ? envKey : DEFAULT_POSTHOG_KEY
@@ -111,8 +125,6 @@ export function initAnalytics(router: AnyRouter): void {
     })
     setPersonProperties({ last_path: pathname })
 
-    // GA4 SPA pageview. The gtag snippet in index.html fires the initial
-    // page_view on load; this covers every subsequent client-side nav.
     if (prevPath !== undefined) {
       window.gtag?.('event', 'page_view', {
         page_path: pathname + window.location.search,

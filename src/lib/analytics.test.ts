@@ -61,9 +61,26 @@ describe('initAnalytics — PostHog config', () => {
     vi.clearAllMocks()
   })
 
+  it('keeps interactive card previews out of both analytics services', () => {
+    const subscribe = vi.fn()
+    vi.stubEnv('MODE', 'card-preview')
+    try {
+      initAnalytics({ subscribe } as never)
+      expect(posthog.init).not.toHaveBeenCalled()
+      expect(posthog.setPersonProperties).not.toHaveBeenCalled()
+      expect(subscribe).not.toHaveBeenCalled()
+      expect(window.gtag).toBeUndefined()
+      expect(document.querySelector('script[src*="googletagmanager.com"]')).toBeNull()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('registers TRACKED_URL_PARAMS as custom_campaign_params so PostHog persists them as person properties', () => {
     initAnalytics(fakeRouter as never)
 
+    expect(document.querySelector('script[src*="googletagmanager.com"]')).not.toBeNull()
+    expect(Array.from(window.dataLayer?.[1] as ArrayLike<unknown>)).toEqual(['config', 'G-CCM3BQY1WQ'])
     const initCall = vi.mocked(posthog.init).mock.calls[0]
     expect(initCall).toBeDefined()
     const config = initCall![1] as { custom_campaign_params?: string[] }

@@ -38,7 +38,7 @@ test('CA-20 dollars and Colorado jobs can round across a Float32 midpoint', () =
       properties: [{ ...losses, [field]: target }],
       numericProps: { [key]: { value: values } },
     }
-    const check = () => checkTile(polygons, field, target, { ...table, [column]: rounded })
+    const check = () => checkTile(polygons, field, target, { ...table, [column]: rounded }, [])
     assert.equal(check(), true)
     values[0] = outside
     assert.throws(check, TileConflict)
@@ -54,9 +54,9 @@ test('district checks all six MVT properties at the selected feature’s vertex 
   for (const [key, loss] of Object.entries(losses)) {
     polygons.numericProps[key] = { value: new Float32Array([0, 0, loss, loss]) }
   }
-  const check = () => checkTile(polygons, 'GEOID', '101', table)
+  const check = () => checkTile(polygons, 'GEOID', '101', table, [])
   assert.equal(check(), true)
-  assert.equal(checkTile(polygons, 'GEOID', '103', table), false)
+  assert.equal(checkTile(polygons, 'GEOID', '103', table, []), false)
   for (const key of Object.keys(losses)) {
     polygons.numericProps[key].value[2]++
     assert.throws(check, new RegExp(key))
@@ -66,6 +66,25 @@ test('district checks all six MVT properties at the selected feature’s vertex 
   assert.throws(check, /no_data/)
 })
 
+test('only selected district fragments contribute supplied roster fields, including conflicts', () => {
+  const attribution = []
+  const polygons = {
+    featureIds: { value: [0, 1, 1, 2] },
+    numericProps: {},
+    properties: [
+      { GEOID: 102, rep_name: 'Neighbor' },
+      { ...losses, GEOID: 101, rep_name: 'A. Smith', pol_party: 'Democrat' },
+      { ...losses, GEOID: '0101', pol_party: 'Republican' },
+    ],
+  }
+  assert.equal(checkTile(polygons, 'GEOID', '101', table, attribution), true)
+  assert.deepEqual(attribution, [
+    ['name', 'A. Smith'],
+    ['party', 'Democrat'],
+    ['party', 'Republican'],
+  ])
+})
+
 test('state overview rejects conflicting fragments even after a matching state', () => {
   const state = { state: 'AL', ...losses }
   const polygons = {
@@ -73,7 +92,7 @@ test('state overview rejects conflicting fragments even after a matching state',
     numericProps: {},
     properties: [state, { ...state }],
   }
-  const check = () => checkTile(polygons, 'state', 'AL', table)
+  const check = () => checkTile(polygons, 'state', 'AL', table, [])
   assert.equal(check(), true)
   polygons.properties[1].no_data = '1'
   assert.throws(check, /no_data/)

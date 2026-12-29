@@ -131,7 +131,7 @@ class TileConflict(ValueError):
         super().__init__('; '.join(conflicts.values()))
 
 
-async def render_preview(page, url, expected, map_count):
+async def render_preview(page, url, expected, map_count, check_attribution):
     """Capture a fresh card only after the visible content and both map engines agree."""
     errors = []
     sparse_tiles = set()
@@ -158,6 +158,9 @@ async def render_preview(page, url, expected, map_count):
         }''', arg=map_count)
         conflicts = await page.locator('[data-tile-conflict]').evaluate_all(
             'els => Object.fromEntries(els.map(el => [el.dataset.tileConflict, el.dataset.mapError]))')
+        values = await page.locator('[data-tile-attribution]').evaluate_all(
+            'els => els.flatMap(el => JSON.parse(el.dataset.tileAttribution))')
+        conflicts.update(check_attribution(values))
         if conflicts:
             raise TileConflict(conflicts)
         errors.extend(await page.locator('[data-map-error]').evaluate_all('els => els.map(el => el.dataset.mapError)'))

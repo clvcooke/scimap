@@ -41,6 +41,7 @@ export const previewMapEvents: MapProps = cardPreview
 export function markLayers(container: HTMLElement | null, layers: MVTLayer[]) {
   if (!container) return
   const card = container.closest<HTMLElement>('[data-scorecard]')
+  const attribution: [string, string | number][] = []
   let geography = ''
   try {
     const ready = layers.every((layer) => {
@@ -55,11 +56,13 @@ export function markLayers(container: HTMLElement | null, layers: MVTLayer[]) {
       let found = false
       for (const tile of layer.state.tileset?.selectedTiles ?? []) {
         const polygons: Polygons | undefined = tile.content?.polygons
-        if (polygons && checkTile(polygons, state ? 'state' : 'GEOID', target, expected))
+        if (polygons && checkTile(polygons, state ? 'state' : 'GEOID', target, expected, attribution)) {
           found = true
+        }
       }
       return found
     })
+    container.dataset.tileAttribution = JSON.stringify(attribution)
     container.dataset.layersReady = String(ready)
   } catch (error) {
     container.dataset.layersReady = 'false'

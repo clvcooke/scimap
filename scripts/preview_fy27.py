@@ -145,15 +145,37 @@ def number(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
+def same_json(left, right):
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(same_json(left[k], right[k]) for k in left)
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(same_json(a, b) for a, b in zip(left, right))
+    return isinstance(left, bool) == isinstance(right, bool) and left == right
+
+
 def stale_cards(data, built, results):
     stale = []
     for level, filename in FILES.items():
         original = load(data / filename)
         for key, card in built[level].items():
-            if original.get(key) != card:
+            if not same_json(original.get(key), card):
                 stale.append(key)
         stale.extend(key for key in original.keys() - built[level].keys() if key not in results)
     return sorted(stale)
+
+
+def roster_conflicts(result, values):
+    conflicts = []
+    for source, field, value in values:
+        expected = result['expected_rep'][field]
+        if value != expected:
+            cosmetic = (isinstance(value, str) and isinstance(expected, str)
+                        and roster_text(value) == roster_text(expected))
+            messages = result['warnings'] if cosmetic else conflicts
+            message = f'{source} rep {field}: {value} vs expected: {expected}'
+            if message not in messages:
+                messages.append(message)
+    return conflicts
 
 
 def inventory(data, source_errors, built=None, attribution=None):
@@ -193,17 +215,11 @@ def inventory(data, source_errors, built=None, attribution=None):
                     people.append(rep)
                 elif row.get('rep_name') != 'Vacant':
                     issues.append('missing representative')
-                expected_rep = rep or {'name': 'Vacant', 'party': row.get('rep_party')}
+                result['expected_rep'] = rep or {'name': 'Vacant', 'party': row.get('rep_party')}
                 values = [('map', field, row.get(f'rep_{field}')) for field in ('name', 'party')]
                 if attribution:
                     values.extend(attribution.get(key, []))
-                for source, field, value in values:
-                    expected = expected_rep[field]
-                    if value != expected:
-                        cosmetic = (isinstance(value, str) and isinstance(expected, str)
-                                    and roster_text(value) == roster_text(expected))
-                        result['warnings' if cosmetic else 'issues'].append(
-                            f'{source} rep {field}: {value} vs expected: {expected}')
+                issues.extend(roster_conflicts(result, values))
             senators = roster['sens'].get(code)
             if senators:
                 people.extend([senators['junior'], senators['senior']])
@@ -306,6 +322,11 @@ def reject_conflicts(folder, results, conflicts):
         (folder / f'report-card-{key}.png').unlink(missing_ok=True)
 
 
+def tile_conflicts(key, result, values):
+    conflicts = roster_conflicts(result, (('tile', field, value) for field, value in values))
+    return {key: '; '.join(conflicts)} if conflicts else {}
+
+
 async def capture(site, results, expected):
     from report_card_generator import BrowserPool, TileConflict, async_playwright, render_preview, BASE_URL, DEV_PORT
     folder = site / PNG_DIR
@@ -317,8 +338,6 @@ async def capture(site, results, expected):
                 pool = BrowserPool(1)
                 await pool.initialize(playwright)
                 page = await pool.acquire()
-                await page.route('**/*', lambda route: route.abort() if any(host in route.request.url for host in
-                                 ('googletagmanager.com', 'google-analytics.com', 'posthog.scienceimpacts.org')) else route.continue_())
                 try:
                     for key, lines in expected.items():
                         result = results[key]
@@ -334,7 +353,9 @@ async def capture(site, results, expected):
                         result['route'] = route
                         path = folder / f'report-card-{key}.png'
                         try:
-                            image, result['tile_404s'] = await render_preview(page, BASE_URL + route + '&chromeless=true', lines, 2 if '-' in key else 1)
+                            image, result['tile_404s'] = await render_preview(
+                                page, BASE_URL + route + '&chromeless=true', lines, 2 if '-' in key else 1,
+                                partial(tile_conflicts, key, result))
                             path.write_bytes(image)
                             await page.reload(wait_until='domcontentloaded')
                             # Reload mounts both maps and probes the new PNG before showing the button.

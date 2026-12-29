@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from generate_report_card_fy27 import ROOT, main as generate_cards
 from preview_fy27 import (BOUNDS, FILES, PNG_DIR, build, finalize, inventory, load, reject_conflicts,
-                          roster_text, sources, stale_cards, write_cards)
+                          roster_text, sources, stale_cards, tile_conflicts, write_cards)
 
 DATA = ROOT / 'src/data'
 
@@ -102,6 +102,32 @@ class PreviewTests(unittest.TestCase):
         rebuilt, errors = self.build()
         self.assertFalse(errors)
         self.assertEqual(stale_cards(self.folder, rebuilt, results), ['DC', 'DC-98'])
+
+    def test_stale_comparison_preserves_json_booleans_at_every_depth(self):
+        built, _ = self.build()
+        original, _ = self.build()
+        original['state']['DC']['budg_NCI_cuts_econ_loss'] = False
+        original['cong']['DC-98']['top_nih_impact'][0]['budg_NIH_cuts_job_loss'] = False
+        write_cards(self.folder, original)
+        self.assertEqual(stale_cards(self.folder, built, {}), ['DC', 'DC-98'])
+        for value, expected in [(1.0, []), (True, ['DC-98'])]:
+            built['cong']['DC-98']['district_bounds']['min_lat'] = 1
+            write_cards(self.folder, built)
+            built['cong']['DC-98']['district_bounds']['min_lat'] = value
+            self.assertEqual(stale_cards(self.folder, built, {}), expected)
+
+    def test_tile_roster_warns_once_and_rejects_conflicting_fragments(self):
+        _, results, _ = inventory(DATA, {})
+        result = results['DC-98']
+        cosmetic = ['name', 'Eleanor  Holmes Norton']
+        self.assertEqual(tile_conflicts('DC-98', result, [cosmetic, cosmetic]), {})
+        self.assertEqual(len(result['warnings']), 1)
+        for conflict in [['name', 'Vacant'], ['party', 'Republican']]:
+            conflicts = tile_conflicts('DC-98', result, [['party', 'Democrat'], conflict])
+            self.assertIn('DC-98', conflicts)
+        reject_conflicts(self.folder, results, conflicts)
+        self.assertEqual(result['status'], 'mismatch')
+        self.assertEqual(results['DC']['status'], 'not rendered')
 
     def test_stale_coverage_excludes_failed_map_rebuilds(self):
         built, _ = self.build()
