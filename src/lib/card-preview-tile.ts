@@ -23,7 +23,10 @@ export function checkTile(
       continue
     found = true
     if (field === 'GEOID') {
-      for (const [column, name] of [['rep_name', 'name'], ['pol_party', 'party']] as const) {
+      for (const [column, name] of [
+        ['rep_name', 'name'],
+        ['pol_party', 'party'],
+      ] as const) {
         const actual = value(column)
         if (actual !== undefined) attribution.push([name, actual])
       }

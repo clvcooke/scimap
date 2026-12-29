@@ -71,6 +71,7 @@ export function initAnalytics(router: AnyRouter): void {
 
   const queue = (window.dataLayer ??= [])
   window.gtag = function () {
+    // eslint-disable-next-line prefer-rest-params -- gtag queues Arguments objects, not arrays.
     queue.push(arguments)
   }
   window.gtag('js', new Date())

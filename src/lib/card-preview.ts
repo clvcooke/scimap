@@ -37,16 +37,25 @@ export const previewMapEvents: MapProps = cardPreview
     }
   : {}
 
-export function previewTileEvents(template: string): Partial<Pick<MVTLayer['props'], 'onTileError'>> {
+export function previewTileEvents(
+  template: string,
+): Partial<Pick<MVTLayer['props'], 'onViewportLoad'>> {
   if (!cardPreview || !template.includes('_budget27_')) return {}
   return {
-    onTileError: (error, tile) => {
+    // Deck drops the tile argument from onTileError, but keeps failed tiles with null content.
+    onViewportLoad: (tiles) => {
       const card = document.querySelector<HTMLElement>('[data-scorecard]')
       if (!card) return
-      const { z, x, y } = tile.index
-      const url = template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y))
       const failures = JSON.parse(card.dataset.tileErrors ?? '{}') as Record<string, string>
-      failures[url] = String(error)
+      for (const tile of tiles) {
+        if (tile.content != null) continue
+        const { z, x, y } = tile.index
+        const url = template
+          .replace('{z}', String(z))
+          .replace('{x}', String(x))
+          .replace('{y}', String(y))
+        failures[url] = 'tile load or decode failed'
+      }
       card.dataset.tileErrors = JSON.stringify(failures)
     },
   }
@@ -75,7 +84,10 @@ export function markLayers(container: HTMLElement | null, layers: MVTLayer[]) {
       let found = false
       for (const tile of layer.state.tileset?.selectedTiles ?? []) {
         const polygons: Polygons | undefined = tile.content?.polygons
-        if (polygons && checkTile(polygons, state ? 'state' : 'GEOID', target, expected, attribution)) {
+        if (
+          polygons &&
+          checkTile(polygons, state ? 'state' : 'GEOID', target, expected, attribution)
+        ) {
           found = true
         }
       }

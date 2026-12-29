@@ -16,7 +16,13 @@ import { FILL_ALPHA } from '@/lib/color-lut'
 import { NO_DATA_FILL, isNoData } from '@/lib/map-shared'
 import { useIsMobile } from '@/hooks/use-mobile'
 import ColorScale from './ColorScale'
-import { cardPreview, markLayers, previewMapEvents, previewTileEvents, useCardDownload } from '@/lib/card-preview'
+import {
+  cardPreview,
+  markLayers,
+  previewMapEvents,
+  previewTileEvents,
+  useCardDownload,
+} from '@/lib/card-preview'
 import { Events, track, setPersonProperties, repParty, senatorPartyMix } from '@/lib/analytics'
 
 // ── Constants ──────────────────────────────────────────────────────

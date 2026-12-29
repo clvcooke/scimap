@@ -14,12 +14,15 @@ it('records failed FY27 tiles by exact URL without losing earlier failures', asy
   card.dataset.scorecard = ''
   document.body.append(card)
   for (const level of ['states', 'districts']) {
-    const { onTileError } = previewTileEvents(`/tiles_${level}_budget27_v7/{z}/{x}/{y}.pbf`)
-    onTileError!(new Error('invalid PBF'), { index: { z: 7, x: 4, y: 3 } } as never)
+    const { onViewportLoad } = previewTileEvents(`/tiles_${level}_budget27_v7/{z}/{x}/{y}.pbf`)
+    onViewportLoad!([
+      { index: { z: 7, x: 4, y: 2 }, content: { polygons: {} } },
+      { index: { z: 7, x: 4, y: 3 }, content: null },
+    ] as never)
   }
   expect(JSON.parse(card.dataset.tileErrors!)).toEqual({
-    '/tiles_states_budget27_v7/7/4/3.pbf': 'Error: invalid PBF',
-    '/tiles_districts_budget27_v7/7/4/3.pbf': 'Error: invalid PBF',
+    '/tiles_states_budget27_v7/7/4/3.pbf': 'tile load or decode failed',
+    '/tiles_districts_budget27_v7/7/4/3.pbf': 'tile load or decode failed',
   })
 })
 

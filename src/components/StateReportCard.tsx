@@ -15,7 +15,13 @@ import type { StateReportCardData, FiscalYear } from '@/lib/report-card-data'
 import { FILL_ALPHA } from '@/lib/color-lut'
 import { useIsMobile } from '@/hooks/use-mobile'
 import ColorScale from './ColorScale'
-import { cardPreview, markLayers, previewMapEvents, previewTileEvents, useCardDownload } from '@/lib/card-preview'
+import {
+  cardPreview,
+  markLayers,
+  previewMapEvents,
+  previewTileEvents,
+  useCardDownload,
+} from '@/lib/card-preview'
 import { Events, track, setPersonProperties, senatorPartyMix } from '@/lib/analytics'
 
 const DOMAIN = 'https://data.scienceimpacts.org'
