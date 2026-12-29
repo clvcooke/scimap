@@ -80,7 +80,10 @@ describe('initAnalytics — PostHog config', () => {
     initAnalytics(fakeRouter as never)
 
     expect(document.querySelector('script[src*="googletagmanager.com"]')).not.toBeNull()
-    expect(Array.from(window.dataLayer?.[1] as ArrayLike<unknown>)).toEqual(['config', 'G-CCM3BQY1WQ'])
+    expect(Array.from(window.dataLayer?.[1] as ArrayLike<unknown>)).toEqual([
+      'config',
+      'G-CCM3BQY1WQ',
+    ])
     const initCall = vi.mocked(posthog.init).mock.calls[0]
     expect(initCall).toBeDefined()
     const config = initCall![1] as { custom_campaign_params?: string[] }

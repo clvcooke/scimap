@@ -36,20 +36,26 @@ it('reports outline attribution even when the state fill and outline are still l
   const polygons = {
     featureIds: { value: [0] },
     numericProps: {},
-    properties: [{
-      GEOID: 1198,
-      pol_party: 'Republican',
-      econ_budg_NIH_cuts: row.nih_econ_loss,
-      econ_budg_NSF_cuts: row.nsf_econ_loss,
-      econ_budg_total_cuts: row.total_econ_loss,
-      jobs_budg_NIH_cuts: row.nih_jobs_lost,
-      jobs_budg_NSF_cuts: row.nsf_jobs_lost,
-      jobs_budg_total_cuts: row.total_jobs_lost,
-    }],
+    properties: [
+      {
+        GEOID: 1198,
+        pol_party: 'Republican',
+        econ_budg_NIH_cuts: row.nih_econ_loss,
+        econ_budg_NSF_cuts: row.nsf_econ_loss,
+        econ_budg_total_cuts: row.total_econ_loss,
+        jobs_budg_NIH_cuts: row.nih_jobs_lost,
+        jobs_budg_NSF_cuts: row.nsf_jobs_lost,
+        jobs_budg_total_cuts: row.total_jobs_lost,
+      },
+    ],
   }
   markLayers(card, [
     { props: { uniqueIdProperty: 'state' }, isLoaded: false, state: {} },
-    { props: {}, isLoaded: false, state: { tileset: { selectedTiles: [{ content: { polygons } }] } } },
+    {
+      props: {},
+      isLoaded: false,
+      state: { tileset: { selectedTiles: [{ content: { polygons } }] } },
+    },
   ] as never)
   expect(card.dataset.layersReady).toBe('false')
   expect(JSON.parse(card.dataset.tileAttribution!)).toEqual([['party', 'Republican']])
