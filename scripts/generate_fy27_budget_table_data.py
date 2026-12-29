@@ -102,7 +102,7 @@ def region_name(level_name, nih_row, rid):
 
 def canonicalize_state_row(row):
     name = row.get("state_name") or ""
-    if row.get("state") == "NA" and (name.startswith("Northern Mariana") or (not name and row.get("GEOID") == "6998")):
+    if row.get("state") == "NA" and name.startswith("Northern Mariana"):
         return {**row, "state": "MP", "state_name": "Northern Mariana Islands"}
     return row
 

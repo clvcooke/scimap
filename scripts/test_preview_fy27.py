@@ -76,13 +76,29 @@ class PreviewTests(unittest.TestCase):
                 self.assertEqual(card[f'budg_{agency}_cuts_econ_loss'], 0)
         self.assertEqual(load(self.folder / FILES['cong'])['DC-98']['district_bounds'], bounds['district_bounds'])
 
+    def test_nih_state_ranking_rejects_unusable_lookup_even_with_a_valid_row(self):
+        path = self.folder / 'top5inst_budg27_state.csv'
+        with path.open() as stream:
+            rows = list(csv.DictReader(stream))
+        rows[0].update(state='DC', state_name='', org_name='Missing from ranking', econ_budg_NIH_cuts='9000')
+        rows[1]['state'] = 'DC'
+        with path.open('w', newline='') as stream:
+            writer = csv.DictWriter(stream, fieldnames=rows[0])
+            writer.writeheader()
+            writer.writerows(rows)
+        cards, issues = self.build()
+        self.assertIn('NIH state name mismatch', issues['DC'])
+        self.assertNotIn('DC', cards['state'])
+        self.assertIn('DC-98', cards['cong'])
+
     def test_mp_alias_normalizes_totals_and_institutions_before_validation(self):
-        for _, _, totals, top in sources(self.folder):
+        for level, agency, totals, top in sources(self.folder):
             for path in (totals, top):
                 with path.open() as stream:
                     rows = list(csv.DictReader(stream))
                 for row in rows:
-                    row.update(state='NA', state_name='Northern Mariana', GEOID='6998')
+                    unnamed = level == 'cong' and agency == 'NSF'
+                    row.update(state='NA', state_name='' if unnamed else 'Northern Mariana', GEOID='6998')
                 with path.open('w', newline='') as stream:
                     writer = csv.DictWriter(stream, fieldnames=rows[0])
                     writer.writeheader()

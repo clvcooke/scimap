@@ -43,16 +43,22 @@ def validated_rows(reader, level, agency, is_total, names, codes, totals, issues
         row = canonicalize_state_row(raw)
         if level == 'cong':
             key = district_key(row['GEOID'])
+            if key == 'MP-98' and row.get('state') == 'NA' and not row.get('state_name'):
+                row = {**row, 'state': 'MP'}
         else:
-            key = row.get('state') or codes[row['state_name']]
+            key = row.get('state') or codes.get(row.get('state_name'))
+            if not key:
+                raise ValueError(f'Unresolved {agency} state: {row.get("state_name")}')
             if row.get('GEOID') and district_key(row['GEOID'])[:2] != key:
                 issues[key].append(f'{agency} GEOID state mismatch')
                 continue
         code = key[:2]
-        if row.get('state', code) != code:
+        needs_code = (level == 'state' and (is_total or agency == 'NSF')) or (is_total and agency == 'NIH')
+        if (needs_code or 'state' in row) and row.get('state') != code:
             issues[key].append(f'{agency} state code mismatch')
             continue
-        if row.get('state_name') and row['state_name'] != names.get(code):
+        needs_name = agency == 'NIH' and (level == 'state' or is_total)
+        if (needs_name or row.get('state_name')) and row.get('state_name') != names.get(code):
             issues[key].append(f'{agency} state name mismatch')
             continue
         agencies = totals[key]

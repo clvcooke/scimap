@@ -75,6 +75,12 @@ class Fy27TerritoryTableTests(unittest.TestCase):
             self.assertEqual(states["PR"]["nsf_econ_loss"], 20)
             self.assertEqual(districts["6998"]["name"], "MP-98")
 
+    def test_unnamed_state_is_not_rekeyed_by_district_geoid(self):
+        rows = {'NA': {'state': 'NA', 'GEOID': '6998', 'state_name': ''}}
+        self.assertEqual(set(fy27_tables.canonicalize_northern_mariana_state(rows)), {'NA'})
+        rows['MP'] = {'state': 'MP', 'state_name': 'Northern Mariana Islands'}
+        self.assertEqual(set(fy27_tables.canonicalize_northern_mariana_state(rows)), {'NA', 'MP'})
+
     def test_northern_mariana_state_code_na_is_renamed_once(self):
         renamed = fy27_tables.canonicalize_northern_mariana_state({
             "NA": {"state": "NA", "state_name": "Northern Mariana", "econ_budg_NSF_cuts": "263130.34"},
