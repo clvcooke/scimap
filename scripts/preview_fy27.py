@@ -272,6 +272,12 @@ def inventory(data, source_errors, built=None, attribution=None):
                         for item in items
                     ):
                         issues.append(f'missing or invalid {agency} institutions')
+                        continue
+                    if len({item['org_name'] for item in items}) != len(items):
+                        issues.append(f'duplicate {agency} institution')
+                    losses = [item[f'budg_{agency}_cuts_econ_loss'] for item in items]
+                    if any(first < second for first, second in zip(losses, losses[1:])):
+                        issues.append(f'out-of-order {agency} institutions')
             result['card_sha256'] = hashlib.sha256(json.dumps(card, sort_keys=True).encode()).hexdigest()
     for key in (cards.keys() | source_errors.keys()) - results.keys():
         results[key] = {'issues': ['unexpected key', *source_errors.get(key, [])], 'status': 'unexpected'}

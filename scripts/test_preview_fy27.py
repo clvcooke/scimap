@@ -254,6 +254,26 @@ class PreviewTests(unittest.TestCase):
             for field in fields:
                 self.assertIn(field, ' '.join(results[key]['issues']))
 
+    def test_inventory_checks_exact_names_and_descending_economic_rank(self):
+        cards, _ = self.build()
+        for level, key in [('state', 'DC'), ('cong', 'DC-98')]:
+            for agency in ('NIH', 'NSF'):
+                field = f'top_{agency.lower()}_impact'
+                original = cards[level][key][field]
+                for ranking, valid in [([('A', 3)], True), ([('A', 3), ('A ', 3)], True),
+                                       ([('A', 3), ('B', 2), ('A', 1)], False),
+                                       ([('A', 3), ('B', 1), ('C', 2)], False)]:
+                    with self.subTest(key=key, agency=agency, ranking=ranking):
+                        loss = f'budg_{agency}_cuts_econ_loss'
+                        cards[level][key][field] = [
+                            {**original[0], 'org_name': name, loss: amount} for name, amount in ranking
+                        ]
+                        eligible, results, _ = inventory(DATA, {}, cards)
+                        self.assertEqual(key in eligible, valid)
+                        self.assertEqual(results[key]['status'], 'not rendered' if valid else 'mismatch')
+                        self.assertEqual([(i['org_name'], i[loss]) for i in cards[level][key][field]], ranking)
+                cards[level][key][field] = original
+
     def test_current_institution_names_follow_csv_rules_without_rewriting(self):
         for name in ('table_fy27_states.json', 'table_fy27_districts.json', 'legislators.json'):
             (self.folder / name).write_bytes((DATA / name).read_bytes())
