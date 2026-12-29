@@ -238,6 +238,31 @@ class PreviewTests(unittest.TestCase):
             for field in fields:
                 self.assertIn(field, ' '.join(results[key]['issues']))
 
+    def test_current_institution_names_follow_csv_rules_without_rewriting(self):
+        for name in ('table_fy27_states.json', 'table_fy27_districts.json', 'legislators.json'):
+            (self.folder / name).write_bytes((DATA / name).read_bytes())
+        sample_inputs(self.folder, 'University ')
+        cards, errors = self.build()
+        self.assertFalse(errors)
+        write_cards(self.folder, cards)
+        eligible, _, _ = inventory(self.folder, {})
+        for level, key in [('state', 'DC'), ('cong', 'DC-98')]:
+            for agency in ('NIH', 'NSF'):
+                field = f'top_{agency.lower()}_impact'
+                self.assertEqual(eligible[key][field][0]['org_name'], 'University ')
+                item = cards[level][key][field][0]
+                for value in (None, 42, '  ', ' NA ', 'NA'):
+                    with self.subTest(key=key, agency=agency, value=value):
+                        item['org_name'] = value
+                        write_cards(self.folder, cards)
+                        valid, results, _ = inventory(self.folder, {})
+                        self.assertEqual(set(valid), {'DC', 'DC-98'} - {key})
+                        self.assertIn(f'missing or invalid {agency} institutions', results[key]['issues'])
+                del item['org_name']
+                write_cards(self.folder, cards)
+                self.assertNotIn(key, inventory(self.folder, {})[0])
+                item['org_name'] = 'University '
+
     def test_institutions_must_match_their_geography(self):
         for level, agency, _, path in sources(self.folder):
             key = 'DC' if level == 'state' else 'DC-98'

@@ -34,6 +34,10 @@ def district_key(value):
     return key
 
 
+def valid_institution_name(name):
+    return isinstance(name, str) and name.strip() not in ('', 'NA')
+
+
 def validated_rows(reader, level, agency, is_total, names, codes, totals, issues, attribution):
     for raw in reader:
         row = canonicalize_state_row(raw)
@@ -61,8 +65,8 @@ def validated_rows(reader, level, agency, is_total, names, codes, totals, issues
                     if column in row:
                         attribution[key].append((agency, field, row[column]))
         else:
-            name = row['org_name' if agency == 'NIH' else 'inst_name']
-            if not name or name.strip() in ('', 'NA'):
+            name = row.get('org_name' if agency == 'NIH' else 'inst_name')
+            if not valid_institution_name(name):
                 issues[key].append(f'missing {agency} institution name')
                 continue
         try:
@@ -256,8 +260,8 @@ def inventory(data, source_errors, built=None, attribution=None):
                         issues.append(f'{field}: card {actual} vs map {expected}')
                 if agency != 'total':
                     items = card.get(f'top_{agency.lower()}_impact')
-                    if not items or len(items) > 3 or any(
-                        not item.get('org_name', '').strip() or not all(
+                    if not isinstance(items, list) or not 1 <= len(items) <= 3 or any(
+                        not isinstance(item, dict) or not valid_institution_name(item.get('org_name')) or not all(
                             number(item.get(f'budg_{agency}_cuts_{metric}_loss')) for metric in ('econ', 'job'))
                         for item in items
                     ):
