@@ -15,7 +15,7 @@ import type { StateReportCardData, FiscalYear } from '@/lib/report-card-data'
 import { FILL_ALPHA } from '@/lib/color-lut'
 import { useIsMobile } from '@/hooks/use-mobile'
 import ColorScale from './ColorScale'
-import { cardPreview, markLayers, previewMapEvents, useCardDownload } from '@/lib/card-preview'
+import { cardPreview, markLayers, previewMapEvents, previewTileEvents, useCardDownload } from '@/lib/card-preview'
 import { Events, track, setPersonProperties, senatorPartyMix } from '@/lib/analytics'
 
 const DOMAIN = 'https://data.scienceimpacts.org'
@@ -60,6 +60,7 @@ function createMagmaStateLayer(tileUrl: string, highlightId: string, colorProper
     binary: true,
     pickable: false,
     uniqueIdProperty: 'state',
+    ...previewTileEvents(tileUrl),
     maxZoom: 7,
     getLineColor: [255, 255, 255, FILL_ALPHA / 3],
     getLineWidth: (f: { properties: Record<string, number | string> }) =>

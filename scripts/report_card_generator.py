@@ -148,24 +148,28 @@ async def render_preview(page, url, expected, map_count, check_attribution):
     try:
         await page.goto(url, wait_until='domcontentloaded')
         card = page.locator('[data-scorecard]')
-        await card.wait_for()
-        await page.evaluate('document.fonts.ready')
-        await page.wait_for_function('''count => {
-          const ready = document.querySelectorAll('[data-layers-ready="true"] canvas[data-map-ready]')
-          return document.querySelector('[data-map-error]') || (ready.length === count &&
-            [...ready].every(canvas => canvas.width && canvas.height) &&
-            [...document.images].every(image => image.complete && image.naturalWidth))
-        }''', arg=map_count)
-        conflicts = await page.locator('[data-tile-conflict]').evaluate_all(
-            'els => Object.fromEntries(els.map(el => [el.dataset.tileConflict, el.dataset.mapError]))')
-        values = await page.locator('[data-tile-attribution]').evaluate_all(
-            'els => els.flatMap(el => JSON.parse(el.dataset.tileAttribution))')
-        conflicts.update(check_attribution(values))
-        if conflicts:
-            raise TileConflict(conflicts)
-        errors.extend(await page.locator('[data-map-error]').evaluate_all('els => els.map(el => el.dataset.mapError)'))
-        if errors:
-            raise ValueError('; '.join(errors[:8]))
+        try:
+            await card.wait_for()
+            await page.evaluate('document.fonts.ready')
+            await page.wait_for_function('''count => {
+              const ready = document.querySelectorAll('[data-layers-ready="true"] canvas[data-map-ready]')
+              return document.querySelector('[data-map-error]') || (ready.length === count &&
+                [...ready].every(canvas => canvas.width && canvas.height) &&
+                [...document.images].every(image => image.complete && image.naturalWidth))
+            }''', arg=map_count)
+        finally:
+            conflicts = await page.locator('[data-tile-conflict]').evaluate_all(
+                'els => Object.fromEntries(els.map(el => [el.dataset.tileConflict, el.dataset.mapError]))')
+            values = await page.locator('[data-tile-attribution]').evaluate_all(
+                'els => els.flatMap(el => JSON.parse(el.dataset.tileAttribution))')
+            conflicts.update(check_attribution(values))
+            if conflicts:
+                raise TileConflict(conflicts)
+            failures = await card.evaluate_all('els => JSON.parse(els[0]?.dataset.tileErrors ?? "{}")')
+            errors.extend(f'{url}: {reason}' for url, reason in failures.items() if url not in sparse_tiles)
+            errors.extend(await page.locator('[data-map-error]').evaluate_all('els => els.map(el => el.dataset.mapError)'))
+            if errors:
+                raise ValueError('; '.join(errors[:8]))
         errors.extend(await page.evaluate('''[...document.fonts].filter(f => f.status === 'error').map(f => f.family)'''))
         text = ' '.join((await card.inner_text()).split())
         for label in expected:

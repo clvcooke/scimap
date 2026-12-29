@@ -1,10 +1,11 @@
+import asyncio
 import csv
 import hashlib
 import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from generate_report_card_fy27 import ROOT, main as generate_cards
 from preview_fy27 import (BOUNDS, FILES, PNG_DIR, build, finalize, inventory, load, reject_conflicts,
@@ -128,6 +129,51 @@ class PreviewTests(unittest.TestCase):
         reject_conflicts(self.folder, results, conflicts)
         self.assertEqual(result['status'], 'mismatch')
         self.assertEqual(results['DC']['status'], 'not rendered')
+
+    def test_capture_checks_tile_evidence_even_on_timeout_and_partial_load(self):
+        with patch.dict('sys.modules', {'playwright.async_api': Mock(), 'tqdm.asyncio': Mock()}):
+            from report_card_generator import TileConflict, render_preview
+
+        _, results, _ = inventory(DATA, {})
+        result = results['DC-98']
+        card = AsyncMock()
+        card.inner_text.return_value = 'DC'
+        card.screenshot.return_value = b'x' * 60000
+        page = AsyncMock()
+        page.on = Mock()
+        page.remove_listener = Mock()
+        nodes = {selector: AsyncMock() for selector in ('[data-tile-attribution]', '[data-tile-conflict]', '[data-map-error]')}
+        nodes['[data-scorecard]'] = card
+        page.locator = Mock(side_effect=nodes.__getitem__)
+        page.evaluate.return_value = []
+        nodes['[data-map-error]'].evaluate_all.return_value = []
+        nodes['[data-tile-conflict]'].evaluate_all.side_effect = lambda expression: {}
+        attribution = nodes['[data-tile-attribution]'].evaluate_all
+        card.evaluate_all.return_value = {}
+
+        def render():
+            return asyncio.run(render_preview(page, 'http://localhost', ['DC'], 2,
+                                              lambda values: tile_conflicts('DC-98', result, values)))
+
+        page.wait_for_function.side_effect = TimeoutError('missing overview')
+        attribution.return_value = [['party', 'Republican']]
+        with self.assertRaises(TileConflict) as caught:
+            render()
+        self.assertIn('DC-98', caught.exception.conflicts)
+        attribution.return_value = [['name', 'Eleanor  Holmes Norton']]
+        with self.assertRaises(TimeoutError):
+            render()
+        self.assertTrue(result['warnings'])
+        page.wait_for_function.side_effect = None
+        url = 'https://example.org/tiles_districts_budget27_v7/7/1/2.pbf'
+        for reason in ('connection reset', 'invalid protobuf'):
+            card.evaluate_all.return_value = {url: reason}
+            with self.assertRaisesRegex(ValueError, reason):
+                render()
+        card.screenshot.assert_not_awaited()
+        response = Mock(status=404, url=url)
+        page.on.side_effect = lambda event, callback: callback(response)
+        self.assertEqual(render()[1], [url])
 
     def test_stale_coverage_excludes_failed_map_rebuilds(self):
         built, _ = self.build()

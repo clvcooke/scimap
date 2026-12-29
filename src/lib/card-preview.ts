@@ -37,6 +37,21 @@ export const previewMapEvents: MapProps = cardPreview
     }
   : {}
 
+export function previewTileEvents(template: string): Partial<Pick<MVTLayer['props'], 'onTileError'>> {
+  if (!cardPreview || !template.includes('_budget27_')) return {}
+  return {
+    onTileError: (error, tile) => {
+      const card = document.querySelector<HTMLElement>('[data-scorecard]')
+      if (!card) return
+      const { z, x, y } = tile.index
+      const url = template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y))
+      const failures = JSON.parse(card.dataset.tileErrors ?? '{}') as Record<string, string>
+      failures[url] = String(error)
+      card.dataset.tileErrors = JSON.stringify(failures)
+    },
+  }
+}
+
 // A basemap can be idle while Deck is still decoding the impact tiles.
 export function markLayers(container: HTMLElement | null, layers: MVTLayer[]) {
   if (!container) return
@@ -44,10 +59,14 @@ export function markLayers(container: HTMLElement | null, layers: MVTLayer[]) {
   const attribution: [string, string | number][] = []
   let geography = ''
   try {
-    const ready = layers.every((layer) => {
+    let ready = true
+    for (const layer of layers) {
       const state = layer.props.uniqueIdProperty === 'state'
       const target = state ? card?.dataset.state : card?.dataset.geoid
-      if (!target || !layer.isLoaded) return false
+      if (!target) {
+        ready = false
+        continue
+      }
       const expected = state
         ? states.find((row) => row.id === target)
         : districts.find((row) => Number(row.id) === Number(target))
@@ -60,13 +79,14 @@ export function markLayers(container: HTMLElement | null, layers: MVTLayer[]) {
           found = true
         }
       }
-      return found
-    })
-    container.dataset.tileAttribution = JSON.stringify(attribution)
+      if (!layer.isLoaded || !found) ready = false
+    }
     container.dataset.layersReady = String(ready)
   } catch (error) {
     container.dataset.layersReady = 'false'
     if (error instanceof TileConflict) container.dataset.tileConflict = geography
     container.dataset.mapError = String(error)
+  } finally {
+    container.dataset.tileAttribution = JSON.stringify(attribution)
   }
 }

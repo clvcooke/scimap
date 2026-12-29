@@ -17,6 +17,7 @@ vi.mock('@/lib/analytics', async (original) => ({
 vi.mock('@/lib/card-preview', () => ({
   cardPreview: true,
   markLayers: vi.fn(),
+  previewTileEvents: () => ({}),
   previewMapEvents: { onIdle: vi.fn(), onError: vi.fn() },
   useCardDownload: () => false,
 }))

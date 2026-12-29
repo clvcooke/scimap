@@ -16,7 +16,7 @@ import { FILL_ALPHA } from '@/lib/color-lut'
 import { NO_DATA_FILL, isNoData } from '@/lib/map-shared'
 import { useIsMobile } from '@/hooks/use-mobile'
 import ColorScale from './ColorScale'
-import { cardPreview, markLayers, previewMapEvents, useCardDownload } from '@/lib/card-preview'
+import { cardPreview, markLayers, previewMapEvents, previewTileEvents, useCardDownload } from '@/lib/card-preview'
 import { Events, track, setPersonProperties, repParty, senatorPartyMix } from '@/lib/analytics'
 
 // ── Constants ──────────────────────────────────────────────────────
@@ -81,6 +81,7 @@ function createMagmaLayer(
     binary: true,
     pickable: false,
     uniqueIdProperty: uniqueProperty,
+    ...previewTileEvents(tileUrl),
     maxZoom: 7,
     getLineColor: [255, 255, 255, FILL_ALPHA / 3],
     getLineWidth: (f: { properties: Record<string, number | string> }) =>
@@ -117,6 +118,7 @@ function createOutlineLayer(
     data: [tileUrl],
     binary: true,
     pickable: false,
+    ...previewTileEvents(tileUrl),
     maxZoom: 7,
     getFillColor: [0, 0, 0, 0],
     getLineColor: (f: { properties: Record<string, number | string> }) => {
