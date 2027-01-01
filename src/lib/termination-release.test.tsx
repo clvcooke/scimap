@@ -1,4 +1,6 @@
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, it, expect, vi } from 'vitest'
+import { grantsGeoLevels } from './grants-map-config'
 import { getTerminationReleaseSource } from './termination-preview'
 import {
   loadTerminationRelease,
@@ -17,7 +19,7 @@ async function fixture(id = 'test-a', root = 'https://data.scienceimpacts.org/te
   const base = `${root}/releases/${id}/`
   const row = {
     id: '01',
-    name: 'Alabama',
+    name: id === 'test-b' ? 'Alaska' : 'Alabama',
     nih_econ_loss: 1,
     nih_funding_loss: 1,
     nih_job_loss: 1,
@@ -86,6 +88,101 @@ async function fixture(id = 'test-a', root = 'https://data.scienceimpacts.org/te
   }) as unknown as typeof fetch
   return { base, manifest, bodies, seal, fetcher }
 }
+describe('visitor publication path', () => {
+  const website = 'https://data.scienceimpacts.org/terminations/website-release.json'
+  const fallback = '/termination-selection.json'
+  const candidate = website.replace('website-release', 'latest-validated')
+  const published = (body: string) =>
+    JSON.stringify({ ...JSON.parse(body), approved_by: 'publisher', reason: 'release' })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+
+  async function visit(configuredUrl?: string) {
+    cleanup()
+    vi.resetModules()
+    vi.stubEnv('VITE_TERMINATION_SELECTION_URL', configuredUrl)
+    const { TerminationReleaseProvider, TerminationReleaseDetails } =
+      await import('@/components/TerminationReleaseProvider')
+    const { default: TerminationsTable } = await import('@/components/TerminationsTable')
+    render(
+      <TerminationReleaseProvider>
+        <TerminationReleaseDetails />
+        <TerminationsTable />
+      </TerminationReleaseProvider>,
+    )
+  }
+
+  it('only follows publication on opted-in fresh visits, including rollback', async () => {
+    const a = await fixture()
+    const b = await fixture('test-b')
+    const first = a.bodies['/selection.json']!
+    const second = b.bodies['/selection.json']!
+    Object.assign(a.bodies, b.bodies, {
+      [fallback]: first,
+      [candidate]: second,
+      [website]: published(first),
+    })
+    vi.stubGlobal('fetch', a.fetcher)
+    const expectRelease = async (base: string) => {
+      expect(await screen.findByText('Release information')).toHaveAttribute(
+        'href',
+        base + 'manifest.json',
+      )
+      expect(screen.getByText(base === a.base ? /^Alabama,/ : /^Alaska,/)).toBeInTheDocument()
+      expect(screen.getByText('science.csv')).toHaveAttribute(
+        'href',
+        base + 'downloads/science.csv',
+      )
+    }
+    await visit(website)
+    await expectRelease(a.base)
+    a.bodies[website] = published(second)
+    await expectRelease(a.base)
+    await visit()
+    await expectRelease(a.base)
+    await visit(website)
+    await expectRelease(b.base)
+    a.bodies[website] = published(first)
+    await visit(website)
+    await expectRelease(a.base)
+    expect(a.fetcher).toHaveBeenCalledWith(website, expect.objectContaining({ cache: 'no-cache' }))
+  })
+
+  it('never takes a candidate or archive URL from public build configuration', () => {
+    const location = { hostname: 'scienceimpacts.org', search: '?release=test-b' }
+    for (const url of [candidate, website.replace('website-release', 'selections/archive')]) {
+      expect(getTerminationReleaseSource(location, url)).toBe(fallback)
+    }
+  })
+
+  it('shows an error, not the static release, for missing, invalid, unapproved or stale publication data', async () => {
+    const a = await fixture()
+    const first = a.bodies['/selection.json']!
+    a.bodies[fallback] = first
+    vi.stubGlobal('fetch', a.fetcher)
+    const stale = JSON.stringify({
+      ...JSON.parse(published(first)),
+      manifest_sha256: '0'.repeat(64),
+    })
+    const incomplete = JSON.stringify({
+      ...JSON.parse(first),
+      approved_by: 'publisher',
+      reason: ' ',
+    })
+    for (const body of [undefined, '{', first, incomplete, stale]) {
+      if (body) a.bodies[website] = body
+      await visit(website)
+      expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded')
+      expect(screen.queryByText('Release information')).toBeNull()
+    }
+    expect(a.fetcher).not.toHaveBeenCalledWith(fallback, expect.anything())
+  })
+})
+
 describe('staging selection', () => {
   const origin = 'https://pub-cab794f486094a0ab3ede3e7ceb28ab4.r2.dev'
   const pointer = `${origin}/terminations/staging-release.json`
@@ -166,6 +263,9 @@ describe('atomic termination release loading', () => {
     const release = await loadTerminationRelease('/selection.json', fetcher)
     expect(release.manifest.release_id).toBe('test-a')
     expect(release.tables.counties[0]?.name).toBe('Alabama')
+    for (const [level, config] of Object.entries(grantsGeoLevels(release))) {
+      expect(config.tileUrl).toBe(`${a.base}tiles/${level}/{z}/{x}/{y}.pbf`)
+    }
     expect(release.downloads[0]?.url).toBe(a.base + 'downloads/science.csv')
   })
   it('rejects a corrupt table instead of exposing a partial release', async () => {

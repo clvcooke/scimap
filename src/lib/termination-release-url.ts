@@ -1,4 +1,6 @@
 export const DATA_ROOT = 'https://data.scienceimpacts.org/terminations/releases/'
+export const WEBSITE_SELECTION_URL =
+  'https://data.scienceimpacts.org/terminations/website-release.json'
 const STAGING_ORIGIN = 'https://pub-cab794f486094a0ab3ede3e7ceb28ab4.r2.dev'
 export const STAGING_HOST = 'terminations-staging.scimap.pages.dev'
 export const STAGING_SELECTION_URL = `${STAGING_ORIGIN}/terminations/staging-release.json`

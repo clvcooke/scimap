@@ -6,6 +6,7 @@ import {
   releaseManifestUrl,
   STAGING_HOST,
   STAGING_SELECTION_URL,
+  WEBSITE_SELECTION_URL,
 } from './termination-release-url'
 import POINT_POLICY from './termination-point-policy.json'
 
@@ -202,9 +203,14 @@ export async function loadTerminationRelease(
     manifest_url: string
     manifest_sha256: string
     release_id: string
+    approved_by?: unknown
+    reason?: unknown
   }
   if (
     selection.schema_version !== 1 ||
+    // The protected publisher enforces authorization; reject a candidate-shaped pointer here.
+    (selectionUrl === WEBSITE_SELECTION_URL &&
+      ![selection.approved_by, selection.reason].every((v) => typeof v === 'string' && v.trim())) ||
     typeof selection.manifest_url !== 'string' ||
     selection.manifest_url !== releaseManifestUrl(selection.release_id) ||
     // Maps publishes only first attempts; explicit previews can still inspect other attempts.

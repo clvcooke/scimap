@@ -3,6 +3,7 @@ import {
   isTerminationReleaseId,
   STAGING_HOST,
   STAGING_SELECTION_URL,
+  WEBSITE_SELECTION_URL,
 } from './termination-release-url'
 
 const CANDIDATE_HOST = 'terminations-candidate.scimap.pages.dev'
@@ -26,8 +27,8 @@ export function getTerminationReleaseSource(
   }
   if (hostname === STAGING_HOST) return STAGING_SELECTION_URL
   if (hostname === CANDIDATE_HOST) return CANDIDATE_SELECTION_URL
-  return typeof configuredUrl === 'string' && configuredUrl
-    ? configuredUrl
+  return configuredUrl === WEBSITE_SELECTION_URL
+    ? WEBSITE_SELECTION_URL
     : '/termination-selection.json'
 }
 
