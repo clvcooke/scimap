@@ -9,8 +9,9 @@ fallback after a failed request, so partial or mixed releases are never displaye
 
 ## Switching the public site without changing the dataset
 
-By default `/termination-selection.json` ships with the site. It is not synced
-by the publisher or the candidate branch workflow. Only the exact build setting
+By default the public site uses `/termination-selection.json` bundled at build
+time. Publishing a release or syncing the candidate branch does not update the
+deployed public site. Only the exact build setting
 `VITE_TERMINATION_SELECTION_URL=https://data.scienceimpacts.org/terminations/website-release.json`
 opts into publication. Unset or other values keep the bundled selection. This is
 a Pages build setting, not a runtime toggle. Do not change preview settings.
@@ -34,8 +35,9 @@ a Pages build setting, not a runtime toggle. Do not change preview settings.
    write alone is not proof; a consistent stale response can pass checksum checks.
 
 Approval alone never changes the site. Only the separate authorized publisher
-may move the pointer; its approval and reason fields are required metadata, not
-proof of authority. Roll back through the same protected process to a previously
+may move the pointer. The site rejects a website pointer unless `approved_by`
+and `reason` are nonblank strings. Neither field proves authority.
+Roll back through the same protected process to a previously
 approved ID and hash. Never retry an uncertain write without reconciling it.
 No rebuild is needed for subsequent releases.
 
@@ -118,8 +120,8 @@ approve or select a release.
    not a deployment-specific URL. Only this exact hostname selects
    `https://data.scienceimpacts.org/terminations/latest-validated.json` by default.
    No build variable is needed: do **not** set `VITE_TERMINATION_SELECTION_URL` to
-   the daily pointer in Pages. Other hosts keep their existing bundled or configured
-   selection.
+   the daily pointer in Pages. The candidate and staging aliases use their own
+   pointers regardless of the build setting unless a preview ID is supplied.
 
 Once the workflow is on `main`, **Sync Terminations Candidate Branch** mirrors
 `main` to `terminations-candidate` on pushes to `main`, daily at 23:00 UTC, and
