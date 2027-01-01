@@ -7,15 +7,39 @@ against the pointer’s checksum. Table CSV exports include the release ID; scie
 that same release. A reload reads the selection again. There is no bundled-data
 fallback after a failed request, so partial or mixed releases are never displayed.
 
-The review build uses `/termination-selection.json`, which selects the reviewed
-Guam release `2026-10-23-s01-reviewed-20261118-guam-local`. No R2 pointer is created by deploying this change. To use
-operator selection without rebuilding the site for each release, configure
-`VITE_TERMINATION_SELECTION_URL` once to
-`https://data.scienceimpacts.org/terminations/website-release.json` and deploy after
-the team's exact-release/cutover approval. Configure pointer responses to revalidate
-(`Cache-Control: no-cache`) and retain immutable release objects. The selection
-helper applies the correct pointer headers. The JSON/PBF CORS allowlist must cover
-the deployed origin, Pages previews and `http://localhost:5173`.
+## Switching the public site without changing the dataset
+
+By default the public site uses `/termination-selection.json` bundled at build
+time. Publishing a release or syncing the candidate branch does not update the
+deployed public site. Only the exact build setting
+`VITE_TERMINATION_SELECTION_URL=https://data.scienceimpacts.org/terminations/website-release.json`
+opts into publication. Unset or other values keep the bundled selection. This is
+a Pages build setting, not a runtime toggle. Do not change preview settings.
+
+1. **Before enabling**, freeze promotions and confirm the selection actually
+   requested on a fresh public `/grants` visit. Record its release ID, canonical
+   manifest URL and SHA-256. Read the authenticated website pointer and its normal
+   public URL with revalidation. Require both to match all three values exactly,
+   hash the raw manifest bytes and verify the embedded ID and validation results.
+   Stop on any discrepancy, including an older rehearsal pointer. Align only via
+   separately authorized publication of the exact public baseline, then repeat
+   these checks. Do not copy a candidate or an audit archive into the site.
+2. Verify in a private build, then recheck parity immediately before an approved
+   production build with the setting above. Require `Cache-Control: no-cache` on
+   the pointer, immutable release objects and JSON/PBF CORS for the site origin.
+   Keep the prior build available to undo the switch while promotions are frozen.
+3. Before resuming promotions, confirm fresh `/grants`, its iframe and `/maps`
+   read the website pointer and still show the same release. Check manifest hash,
+   map tiles, institutions, regional table/CSV and scientific links. Repeat this
+   visitor readback after each publish or guarded rollback. A successful pointer
+   write alone is not proof; a consistent stale response can pass checksum checks.
+
+Approval alone never changes the site. Only the separate authorized publisher
+may move the pointer. The site rejects a website pointer unless `approved_by`
+and `reason` are nonblank strings. Neither field proves authority.
+Roll back through the same protected process to a previously
+approved ID and hash. Never retry an uncertain write without reconciling it.
+No rebuild is needed for subsequent releases.
 
 ## Review the daily candidate or a pinned release
 
@@ -96,8 +120,8 @@ approve or select a release.
    not a deployment-specific URL. Only this exact hostname selects
    `https://data.scienceimpacts.org/terminations/latest-validated.json` by default.
    No build variable is needed: do **not** set `VITE_TERMINATION_SELECTION_URL` to
-   the daily pointer in Pages. Other hosts keep their existing bundled or configured
-   selection.
+   the daily pointer in Pages. The candidate and staging aliases use their own
+   pointers regardless of the build setting unless a preview ID is supplied.
 
 Once the workflow is on `main`, **Sync Terminations Candidate Branch** mirrors
 `main` to `terminations-candidate` on pushes to `main`, daily at 23:00 UTC, and
